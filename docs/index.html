@@ -701,8 +701,45 @@
       const used = new Set();
       pairs.forEach(pr => pr.forEach(t => used.add(t.id)));
       const rest = hand.filter(t => !used.has(t.id))
-        .sort((a, b) => effNum(b, on) - effNum(a, on));
-      placeGroupsWithGaps(pairs, rest);
+        .sort((a, b) => (effNum(b, on) - effNum(a, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]));
+
+      // Group leftover same-number tiles (different colors) with gaps too so ÇİFT DİZ is always cleanly spaced
+      const byNum = new Map();
+      for (const t of rest) {
+        const n = effNum(t, on);
+        if (!byNum.has(n)) byNum.set(n, []);
+        byNum.get(n).push(t);
+      }
+      const sameNumGroups = [], singles = [];
+      for (const arr of byNum.values()) {
+        if (arr.length >= 2) sameNumGroups.push(arr);
+        else singles.push(...arr);
+      }
+
+      // Place true pairs on Row 1 with 1-slot gaps, then same-number groups & singles with gaps
+      const slots = Array(RACK_TOTAL).fill(null);
+      let row = 0, col = 0;
+      const adv = () => { row++; col = 0; };
+      const putChunk = (tiles, gapAfter) => {
+        if (!tiles.length) return;
+        if (row < 2 && col > 0 && col + tiles.length > RACK_COLS) adv();
+        for (const t of tiles) {
+          if (row >= 2) { const f = slots.indexOf(null); if (f !== -1) slots[f] = t.id; }
+          else {
+            if (col >= RACK_COLS) adv();
+            if (row < 2) slots[row * RACK_COLS + col++] = t.id;
+            else { const f = slots.indexOf(null); if (f !== -1) slots[f] = t.id; }
+          }
+        }
+        if (gapAfter && row < 2 && col > 0) { col++; if (col >= RACK_COLS) adv(); }
+      };
+
+      for (const pr of pairs) putChunk(pr, true);
+      // Start remaining tiles cleanly on Row 2 if Row 1 already holds pairs
+      if (pairs.length > 0 && row === 0 && (sameNumGroups.length > 0 || singles.length > 0)) adv();
+      for (const g of sameNumGroups) putChunk(g, true);
+      if (singles.length > 0) putChunk(singles, false);
+      rackSlots = slots;
     }
 
     function layoutRackByGroups(hand, oc, on) {
