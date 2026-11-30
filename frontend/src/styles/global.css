@@ -267,3 +267,60 @@ select {
   font-weight: 700;
   font-size: 0.85rem;
 }
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .hide-on-mobile {
+    display: none !important;
+  }
+
+  .input,
+  .select {
+    font-size: 16px;
+    padding: 9px 11px;
+  }
+
+  .btn-sm {
+    padding: 5px 8px;
+    font-size: 0.75rem;
+    gap: 4px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    padding: 16px;
+    max-height: 92dvh;
+  }
+
+  .modal-header h2 {
+    font-size: 1.05rem;
+  }
+
+  .toast-container {
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 10px;
+    max-width: none;
+  }
+
+  .toast {
+    font-size: 0.82rem;
+    padding: 9px 12px;
+  }
+
+  .score-table {
+    font-size: 0.78rem;
+  }
+
+  .score-table th,
+  .score-table td {
+    padding: 7px 5px;
+  }
+}

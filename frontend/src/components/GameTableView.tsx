@@ -559,18 +559,18 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             <Copy size={12} /> {game.roomCode}
           </button>
           <span style={{ fontSize: '0.76rem', color: connected ? '#67e84f' : '#ff6674', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            {connected ? <Wifi size={13} /> : <WifiOff size={13} />} {connected ? 'Canlı' : '...'}
+            {connected ? <Wifi size={13} /> : <WifiOff size={13} />} <span className="hide-on-mobile">{connected ? 'Canlı' : '...'}</span>
           </span>
         </div>
 
         {topP && (
           <div className={`player-pill ${game.currentSeat === topP.seat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}`}>
             <div className="opponent-avatar">{getAvatarEmoji(topP.avatar)}</div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="opponent-name">{topP.username}</div>
               <div className="opponent-sub">
-                Skor: {topP.totalScore} {topP.opened ? '• Açık' : ''}
-                {topP.inRoundPenalty > 0 ? ` • +${topP.inRoundPenalty} Ceza` : ''}
+                {topP.totalScore}p {topP.opened ? '• Açık' : ''}
+                {topP.inRoundPenalty > 0 ? ` • +${topP.inRoundPenalty}` : ''}
               </div>
             </div>
             <span className="pill-count-badge">{topP.tileCount}</span>
@@ -578,12 +578,14 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         )}
 
         <div className="top-hud-right">
-          <button className="btn btn-sm btn-emerald" onClick={onOpenFriends}><Users size={13} /> Davet</button>
-          <button className="btn btn-sm" onClick={() => { setChatOpen((o) => !o); setUnreadChat(0); }}>
+          <button className="btn btn-sm btn-emerald" onClick={onOpenFriends} title="Arkadaş Davet Et">
+            <Users size={13} /> <span className="hide-on-mobile">Davet</span>
+          </button>
+          <button className="btn btn-sm" onClick={() => { setChatOpen((o) => !o); setUnreadChat(0); }} title="Sohbet">
             <MessageSquare size={13} /> {unreadChat > 0 ? unreadChat : ''}
           </button>
-          <button className="btn btn-sm" onClick={onOpenSettings}><Settings size={13} /></button>
-          <button id="btn-leave-table" className="btn btn-sm btn-danger" onClick={onLeave}><LogOut size={13} /></button>
+          <button className="btn btn-sm" onClick={onOpenSettings} title="Ayarlar"><Settings size={13} /></button>
+          <button id="btn-leave-table" className="btn btn-sm btn-danger" onClick={onLeave} title="Masadan Ayrıl"><LogOut size={13} /></button>
         </div>
       </header>
 
@@ -880,11 +882,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
         {/* FLANKED ORNATE 32-SLOT (2x16) WOODEN RACK */}
         <div className="rack-shell">
-          <button className="side-sort-btn" onClick={() => handleSort('runs')}>
+          <button className="side-sort-btn side-sort-runs" onClick={() => handleSort('runs')}>
             <span className="mini-tiles-icon">
               <span className="mini-t">1</span><span className="mini-t">2</span><span className="mini-t">3</span>
             </span>
-            <span>SERİ<br />DİZ</span>
+            <span>SERİ <br />DİZ</span>
           </button>
 
           <div className="wooden-rack">
@@ -892,11 +894,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             {renderRackRow(RACK_COLS)}
           </div>
 
-          <button className="side-sort-btn" onClick={() => handleSort('pairs')}>
+          <button className="side-sort-btn side-sort-pairs" onClick={() => handleSort('pairs')}>
             <span className="mini-tiles-icon">
               <span className="mini-t">5</span><span className="mini-t">5</span>
             </span>
-            <span>ÇİFT<br />DİZ</span>
+            <span>ÇİFT <br />DİZ</span>
           </button>
         </div>
       </footer>

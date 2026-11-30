@@ -172,7 +172,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               Beklemeden anında masaya otur. 106 taş, gösterge, sahte okey, 101 açılış, 5 çift açma, taş işleme ve stratejik yapay zekâ botları hazır.
             </p>
 
-            <div className="form-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            <div className="form-grid form-grid-4">
               <div className="form-field">
                 <label htmlFor="qp-diff">Bot Seviyesi</label>
                 <select id="qp-diff" className="select" value={qpDiff} onChange={(e) => setQpDiff(e.target.value as BotDifficulty)}>
