@@ -676,7 +676,24 @@
       const groups = plan.melds.map(m => { m.tiles.forEach(t => used.add(t.id)); return m.tiles; });
       const rest = hand.filter(t => !used.has(t.id))
         .sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on)));
-      placeGroupsWithGaps(groups, rest);
+
+      // Also group consecutive leftover tiles (e.g. 9-10 same color) so there are clear gaps even before forming full 3-tile melds
+      const restChunks = [];
+      let cur = [];
+      for (const t of rest) {
+        if (!cur.length) { cur.push(t); continue; }
+        const prev = cur[cur.length - 1];
+        const sameColor = !isOkey(t, oc, on) && !isOkey(prev, oc, on) && effColor(t, oc) === effColor(prev, oc);
+        const consec = sameColor && effNum(t, on) === effNum(prev, on) + 1;
+        if (consec) cur.push(t);
+        else { restChunks.push(cur); cur = [t]; }
+      }
+      if (cur.length) restChunks.push(cur);
+
+      // Put 2-tile consecutive pairs as gapped groups, and remaining singletons together after a gap
+      const nearRuns = restChunks.filter(c => c.length >= 2);
+      const singles = restChunks.filter(c => c.length === 1).flat();
+      placeGroupsWithGaps([...groups, ...nearRuns], singles);
     }
 
     function layoutRackByPairs(hand, oc, on) {
