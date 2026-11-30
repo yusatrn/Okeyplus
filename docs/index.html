@@ -394,13 +394,23 @@
       overflow-x: auto;
     }
     .rack-slot {
-      width: 44px; height: 62px; flex-shrink: 0;
+      width: 42px; height: 60px; flex-shrink: 0;
       display: inline-flex; align-items: flex-end; justify-content: center;
       border-radius: 6px; transition: background .12s;
     }
     .rack-slot.drag-over {
       background: rgba(255, 207, 77, 0.25);
       box-shadow: inset 0 0 0 1.5px rgba(255, 207, 77, 0.7);
+    }
+    .okey-tile.just-drawn {
+      box-shadow: 0 0 0 2.5px #63e34f, 0 3px 0 #bdb29c, 0 0 16px rgba(99, 227, 79, 0.65);
+    }
+    .phase-chip {
+      font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 6px;
+      background: rgba(99, 227, 79, 0.18); border: 1px solid rgba(99, 227, 79, 0.5); color: #8ff57f;
+    }
+    .phase-chip.draw-now {
+      background: rgba(255, 207, 77, 0.24); border-color: #ffcf4d; color: #ffe07d;
     }
 
     /* Modals & Toast */
@@ -417,8 +427,8 @@
       .side-pill { width: 42px; padding: 3px 2px; }
       .board-3zone { grid-template-columns: 1fr 64px 104px; gap: 5px; }
       .rack-shell { grid-template-columns: 56px 1fr 56px; gap: 5px; }
-      .okey-tile, .rack-slot { width: 35px; height: 52px; }
-      .tile-num { font-size: 17px; }
+      .okey-tile, .rack-slot { width: 34px; height: 50px; }
+      .tile-num { font-size: 16px; }
       .top-hud { grid-template-columns: auto 1fr auto; }
       .player-pill { min-width: 120px; }
     }
@@ -604,9 +614,10 @@
     }
 
     // ==================== STATE ====================
-    const RACK_COLS = 15, RACK_TOTAL = 30;
+    const RACK_COLS = 16, RACK_TOTAL = 32;
     let screen = 'TABLE', state = null, selectedIds = [], stagedGroups = [], swapOkeyMode = false, dragSlotIdx = null;
     let rackSlots = Array(RACK_TOTAL).fill(null);
+    let lastDrawnTileId = null;
     let toastMsg = null, toastTimer = null, botTimer = null, countdownTimer = null, settingsOpen = false;
 
     function syncRackSlots(hand) {
@@ -617,56 +628,102 @@
       const placed = new Set(rackSlots.filter(id => id !== null));
       for (const t of hand) {
         if (!placed.has(t.id)) {
-          // Prefer placing newly drawn tile in first empty slot on bottom row, else top row
-          let idx = rackSlots.findIndex((v, i) => i >= RACK_COLS && v === null);
-          if (idx === -1) idx = rackSlots.findIndex(v => v === null);
+          // Place newly drawn tile right after the last tile on Row 1, then Row 0, NEVER inside a gap between melds!
+          let idx = -1;
+          let lastRow1 = -1;
+          for (let i = RACK_COLS; i < RACK_TOTAL; i++) if (rackSlots[i] !== null) lastRow1 = i;
+          if (lastRow1 === -1) idx = RACK_COLS;
+          else if (lastRow1 + 1 < RACK_TOTAL) idx = lastRow1 + 1;
+          if (idx === -1) {
+            let lastRow0 = -1;
+            for (let i = 0; i < RACK_COLS; i++) if (rackSlots[i] !== null) lastRow0 = i;
+            if (lastRow0 === -1) idx = 0;
+            else if (lastRow0 + 1 < RACK_COLS) idx = lastRow0 + 1;
+          }
+          if (idx === -1) {
+            for (let i = RACK_TOTAL - 1; i >= 0; i--) if (rackSlots[i] === null) { idx = i; break; }
+          }
           if (idx !== -1) { rackSlots[idx] = t.id; placed.add(t.id); }
         }
       }
     }
 
-    function placeGroupsWithGaps(groups, leftovers) {
+    function placeGroupsWithGaps(groups, leftovers, preferNewRowForLeftovers = false) {
       const slots = Array(RACK_TOTAL).fill(null);
       let row = 0, col = 0;
+      const adv = () => { row++; col = 0; };
 
-      const advanceRow = () => { row++; col = 0; };
-      const placeChunk = (tiles, addGapAfter) => {
-        if (!tiles.length) return;
-        if (row < 2 && col > 0 && col + tiles.length > RACK_COLS) advanceRow();
-        for (const t of tiles) {
-          if (row >= 2) {
-            const free = slots.indexOf(null);
-            if (free !== -1) slots[free] = t.id;
-          } else {
-            if (col >= RACK_COLS) advanceRow();
-            if (row < 2) slots[row * RACK_COLS + col++] = t.id;
-            else { const free = slots.indexOf(null); if (free !== -1) slots[free] = t.id; }
+      // 1. Place all valid groups with guaranteed 1-slot empty wood gap between them
+      for (const g of groups) {
+        if (!g.length) continue;
+        if (row < 2 && col > 0 && col + g.length > RACK_COLS) adv();
+        if (row >= 2) {
+          // Rare case: many groups; pack into trailing empty slots without overwriting group gaps
+          for (const t of g) {
+            for (let i = RACK_TOTAL - 1; i >= 0; i--) { if (slots[i] === null) { slots[i] = t.id; break; } }
           }
+          continue;
         }
-        if (addGapAfter && row < 2 && col > 0) {
-          col++; // 1-slot empty wood gap between per groups!
-          if (col >= RACK_COLS) advanceRow();
+        for (const t of g) {
+          if (col >= RACK_COLS) adv();
+          if (row < 2) slots[row * RACK_COLS + col++] = t.id;
         }
-      };
-
-      for (const g of groups) placeChunk(g, true);
-
-      // Put leftover tiles on Row 2 if Row 1 already has melds, otherwise after a gap
-      if (groups.length > 0 && leftovers.length > 0 && row === 0 && col > 0 && col + leftovers.length > RACK_COLS) {
-        advanceRow();
+        // Leave 1 empty wood slot after each group
+        if (row < 2 && col > 0) {
+          col++;
+          if (col >= RACK_COLS) adv();
+        }
       }
+
+      // 2. Place leftovers cleanly WITHOUT ever touching any gap between groups!
       if (leftovers.length > 0) {
-        for (const t of leftovers) {
-          if (row >= 2) {
-            const free = slots.indexOf(null);
-            if (free !== -1) slots[free] = t.id;
+        if (row === 0) {
+          const row0FreeTail = Math.max(0, RACK_COLS - col);
+          if (preferNewRowForLeftovers && leftovers.length <= RACK_COLS) {
+            // Put all leftovers cleanly on Row 1
+            for (let i = 0; i < leftovers.length; i++) slots[RACK_COLS + i] = leftovers[i].id;
+          } else if (leftovers.length <= RACK_COLS && groups.length > 0 && leftovers.length > row0FreeTail) {
+            // Put all leftovers cleanly on Row 1
+            for (let i = 0; i < leftovers.length; i++) slots[RACK_COLS + i] = leftovers[i].id;
+          } else if (leftovers.length > RACK_COLS) {
+            // More than 16 leftovers: place first 16 on Row 1, and put the extra ones on Row 0's right tail (never in gaps!)
+            const extra = leftovers.length - RACK_COLS;
+            const row1Tiles = leftovers.slice(0, RACK_COLS);
+            const tailTiles = leftovers.slice(RACK_COLS);
+            for (let i = 0; i < row1Tiles.length; i++) slots[RACK_COLS + i] = row1Tiles[i].id;
+            const startTail = Math.max(col, RACK_COLS - extra);
+            for (let i = 0; i < tailTiles.length; i++) {
+              const pos = startTail + i;
+              if (pos < RACK_COLS && slots[pos] === null) slots[pos] = tailTiles[i].id;
+              else {
+                for (let k = RACK_COLS - 1; k >= 0; k--) { if (slots[k] === null) { slots[k] = tailTiles[i].id; break; } }
+              }
+            }
           } else {
-            if (col >= RACK_COLS) advanceRow();
-            if (row < 2) slots[row * RACK_COLS + col++] = t.id;
-            else { const free = slots.indexOf(null); if (free !== -1) slots[free] = t.id; }
+            // Fits on Row 0 after the gap
+            for (const t of leftovers) {
+              if (col >= RACK_COLS) adv();
+              if (row < 2) slots[row * RACK_COLS + col++] = t.id;
+            }
+          }
+        } else {
+          // Groups already wrapped onto Row 1; place leftovers on Row 1 tail, then Row 0 tail from right!
+          for (const t of leftovers) {
+            if (row < 2 && col < RACK_COLS) {
+              slots[row * RACK_COLS + col++] = t.id;
+            } else {
+              // Overflow: fill Row 0 from the right edge (never inside left-side group gaps)
+              let placedIdx = -1;
+              for (let k = RACK_COLS - 1; k >= 0; k--) { if (slots[k] === null) { placedIdx = k; break; } }
+              if (placedIdx === -1) {
+                for (let k = RACK_TOTAL - 1; k >= RACK_COLS; k--) { if (slots[k] === null) { placedIdx = k; break; } }
+              }
+              if (placedIdx !== -1) slots[placedIdx] = t.id;
+            }
           }
         }
       }
+
       rackSlots = slots;
     }
 
@@ -677,7 +734,6 @@
       const rest = hand.filter(t => !used.has(t.id))
         .sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on)));
 
-      // Also group consecutive leftover tiles (e.g. 9-10 same color) so there are clear gaps even before forming full 3-tile melds
       const restChunks = [];
       let cur = [];
       for (const t of rest) {
@@ -690,10 +746,9 @@
       }
       if (cur.length) restChunks.push(cur);
 
-      // Put 2-tile consecutive pairs as gapped groups, and remaining singletons together after a gap
       const nearRuns = restChunks.filter(c => c.length >= 2);
       const singles = restChunks.filter(c => c.length === 1).flat();
-      placeGroupsWithGaps([...groups, ...nearRuns], singles);
+      placeGroupsWithGaps([...groups, ...nearRuns], singles, true);
     }
 
     function layoutRackByPairs(hand, oc, on) {
@@ -703,29 +758,8 @@
       const rest = hand.filter(t => !used.has(t.id))
         .sort((a, b) => (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on)));
 
-      // Place ONLY real valid pairs (same color & same number, or with Okey) with 1-slot gaps
-      // Put all unpaired leftover tiles together in a single clean block on Row 2 (no misleading false-pair gaps!)
-      const slots = Array(RACK_TOTAL).fill(null);
-      let row = 0, col = 0;
-      const adv = () => { row++; col = 0; };
-      const putChunk = (tiles, gapAfter) => {
-        if (!tiles.length) return;
-        if (row < 2 && col > 0 && col + tiles.length > RACK_COLS) adv();
-        for (const t of tiles) {
-          if (row >= 2) { const f = slots.indexOf(null); if (f !== -1) slots[f] = t.id; }
-          else {
-            if (col >= RACK_COLS) adv();
-            if (row < 2) slots[row * RACK_COLS + col++] = t.id;
-            else { const f = slots.indexOf(null); if (f !== -1) slots[f] = t.id; }
-          }
-        }
-        if (gapAfter && row < 2 && col > 0) { col++; if (col >= RACK_COLS) adv(); }
-      };
-
-      for (const pr of pairs) putChunk(pr, true);
-      if (pairs.length > 0 && row === 0 && rest.length > 0) adv();
-      putChunk(rest, false);
-      rackSlots = slots;
+      // Only real valid pairs (same color & same number, or with Okey) get gaps; all leftovers sit together cleanly!
+      placeGroupsWithGaps(pairs, rest, true);
     }
 
     function layoutRackByGroups(hand, oc, on) {
@@ -744,7 +778,7 @@
         if (arr.length >= 2) groups.push(arr);
         else singles.push(...arr);
       }
-      placeGroupsWithGaps(groups, [...okeys, ...singles]);
+      placeGroupsWithGaps(groups, [...okeys, ...singles], true);
     }
 
     function notify(msg, tone = 'info') {
@@ -849,25 +883,55 @@
       render();
     }
 
+    function tileLabel(t) {
+      if (!t) return '';
+      return t.fakeJoker ? 'Sahte Okey (★)' : `${COLOR_TR[t.color]} ${t.number}`;
+    }
+
     function doDrawDeck(seat) {
-      if (state.phase !== 'DRAW' || state.currentSeat !== seat) return;
+      if (state.currentSeat !== seat) {
+        if (seat === 0) { sfx.err(); notify(`Sıra henüz sende değil (${state.players[state.currentSeat].name} oynuyor).`, 'err'); }
+        return;
+      }
+      if (state.phase !== 'DRAW') {
+        if (seat === 0) { sfx.err(); notify('Elinde zaten fazla taş var — önce 1 taş seçip Taş At veya el aç!', 'err'); }
+        return;
+      }
       if (!state.deck.length) { finishRound(-1, 'DECK_EMPTY'); return; }
-      state.players[seat].hand.push(state.deck.pop());
+      const drawn = state.deck.pop();
+      state.players[seat].hand.push(drawn);
       state.phase = 'PLAY_OR_DISCARD'; state.takenDiscard = null; state.mustOpen = false;
       state.log.push(`${state.players[seat].name} ortadan taş çekti.`);
-      if (seat === 0) sfx.click();
+      if (seat === 0) {
+        lastDrawnTileId = drawn.id;
+        sfx.click();
+        notify(`Ortadan ${tileLabel(drawn)} çektin!`);
+        return;
+      }
       render();
     }
 
     function doDrawDiscard(seat) {
-      if (state.phase !== 'DRAW' || state.currentSeat !== seat) return;
+      if (state.currentSeat !== seat) {
+        if (seat === 0) { sfx.err(); notify(`Sıra henüz sende değil (${state.players[state.currentSeat].name} oynuyor).`, 'err'); }
+        return;
+      }
+      if (state.phase !== 'DRAW') {
+        if (seat === 0) { sfx.err(); notify('Önce elinden 1 taş atmalısın!', 'err'); }
+        return;
+      }
       const prev = state.players[(seat + 3) % 4];
       if (!prev.discards.length) return;
       const t = prev.discards.pop();
       state.players[seat].hand.push(t);
       state.phase = 'PLAY_OR_DISCARD'; state.takenDiscard = { tile: t, fromSeat: prev.seat }; state.mustOpen = !state.players[seat].opened;
       state.log.push(`${state.players[seat].name} yan taşı aldı.`);
-      if (seat === 0) sfx.click();
+      if (seat === 0) {
+        lastDrawnTileId = t.id;
+        sfx.click();
+        notify(state.mustOpen ? `Soldan ${tileLabel(t)} aldın! Elini açmalı veya Geri Koy'a basmalısın.` : `Soldan ${tileLabel(t)} aldın!`);
+        return;
+      }
       render();
     }
 
@@ -877,6 +941,7 @@
       if (idx === -1) return;
       p.hand.splice(idx, 1);
       state.players[state.takenDiscard.fromSeat].discards.push(state.takenDiscard.tile);
+      if (lastDrawnTileId === state.takenDiscard.tile.id) lastDrawnTileId = null;
       state.takenDiscard = null; state.mustOpen = false; state.phase = 'DRAW';
       sfx.click(); render();
     }
@@ -949,7 +1014,7 @@
       const p = state.players[seat], idx = p.hand.findIndex(t => t.id === tileId);
       if (idx === -1) return;
       const [tile] = p.hand.splice(idx, 1); p.discards.push(tile);
-      if (seat === 0) { sfx.discard(); selectedIds = []; }
+      if (seat === 0) { sfx.discard(); selectedIds = []; lastDrawnTileId = null; }
       if (!p.hand.length) {
         const okeyFin = isOkey(tile, state.okeyColor, state.okeyNumber), elden = p.opened && p.openedTurn === state.turnNumber;
         finishRound(seat, (elden && okeyFin) ? 'ELDEN_OKEY_FINISH' : okeyFin ? 'OKEY_DISCARD' : p.openedByPairs ? 'PAIR_FINISH' : elden ? 'ELDEN_FINISH' : 'NORMAL');
@@ -1025,7 +1090,7 @@
 
     function tileHtml(t, oc, on, opts = {}) {
       const okey = isOkey(t, oc, on), ink = t.fakeJoker ? 'ink-FAKE' : `ink-${t.color}`;
-      const cls = ['okey-tile', opts.size ? `tile-${opts.size}` : '', opts.selected ? 'selected' : '', opts.staged ? 'staged' : '', okey ? 'is-okey' : ''].filter(Boolean).join(' ');
+      const cls = ['okey-tile', opts.size ? `tile-${opts.size}` : '', opts.selected ? 'selected' : '', opts.staged ? 'staged' : '', opts.justDrawn ? 'just-drawn' : '', okey ? 'is-okey' : ''].filter(Boolean).join(' ');
       const attrs = opts.rack ? `draggable="true" data-tile-id="${t.id}"` : '';
       return `<div class="${cls}" ${attrs} title="${t.fakeJoker ? 'Sahte Okey' : okey ? 'OKEY' : COLOR_TR[t.color] + ' ' + t.number}"><span class="tile-num ${ink}">${t.fakeJoker ? '★' : t.number}</span><span class="tile-dimple"></span></div>`;
     }
@@ -1160,7 +1225,7 @@
             </div>
 
             <div class="discard-corner" title="${leftP.name} attığı yan taş (sıra sendeyken alabilirsin)">
-              ${prevDiscard ? `<button id="btn-take-side" class="discard-take-wrap ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" ${isMyTurn && state.phase === 'DRAW' ? '' : 'disabled'}>${tileHtml(prevDiscard, oc, on, { size: 'sm' })}</button>` : ''}
+              ${prevDiscard ? `<button id="btn-take-side" class="discard-take-wrap ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}">${tileHtml(prevDiscard, oc, on, { size: 'sm' })}</button>` : ''}
               <span class="arrow-badge">&gt;</span>
             </div>
           </aside>
@@ -1193,7 +1258,7 @@
               </div>
 
               <!-- DRAW DECK TILE -->
-              <button id="btn-deck-stack" class="deck-tile-btn ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" ${isMyTurn && state.phase === 'DRAW' ? '' : 'disabled'} title="Ortadan Taş Çek">
+              <button id="btn-deck-stack" class="deck-tile-btn ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" title="Ortadan Taş Çek">
                 <span class="deck-count-tag">${state.deck.length}</span>
                 <span class="deck-sub-tag">ÇEK</span>
               </button>
@@ -1220,7 +1285,7 @@
               <div class="side-tiles">${rightP.hand.length}</div>
             </div>
 
-            <div class="discard-corner" title="Senin son attığın taş (${rightP.name} oyuncusuna gider)">
+            <div id="my-discard-drop" class="discard-corner" style="padding:3px;border-radius:7px;min-width:34px;min-height:46px" title="Taş atmak için buraya sürükle veya Taş At butonuna bas">
               ${myDiscard ? tileHtml(myDiscard, oc, on, { size: 'sm' }) : ''}
               <span class="arrow-badge">&lt;</span>
             </div>
@@ -1230,13 +1295,20 @@
         <!-- BOTTOM DOCK: MY PROFILE + ACTION BUTTONS + FLANKED WOODEN RACK -->
         <footer class="bottom-dock">
           <div class="my-strip">
-            <div class="player-pill ${isMyTurn ? 'active-turn' : ''}">
-              <div class="pill-avatar">${me.avatar}</div>
-              <div class="pill-meta">
-                <span class="pill-name">${me.name}</span>
-                <span class="pill-chips">$${me.chips.toLocaleString('tr-TR')} • ${me.totalScore}p</span>
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+              <div class="player-pill ${isMyTurn ? 'active-turn' : ''}">
+                <div class="pill-avatar">${me.avatar}</div>
+                <div class="pill-meta">
+                  <span class="pill-name">${me.name}</span>
+                  <span class="pill-chips">$${me.chips.toLocaleString('tr-TR')} • ${me.totalScore}p</span>
+                </div>
+                <span class="pill-badge" id="turn-timer-sec">${secs}s</span>
               </div>
-              <span class="pill-badge" id="turn-timer-sec">${secs}s</span>
+              <span class="phase-chip ${isMyTurn && state.phase === 'DRAW' ? 'draw-now' : ''}">
+                ${isMyTurn
+                  ? (state.phase === 'DRAW' ? '✨ Sıra Sende: Ortadan veya Soldan Taş Çek!' : '👉 Sıra Sende: Per Aç veya 1 Taş At')
+                  : `⏳ Sıra: ${state.players[state.currentSeat].name}`}
+              </span>
             </div>
 
             <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">
@@ -1290,7 +1362,7 @@
                   for (let i = start; i < start + RACK_COLS; i++) {
                     const tid = rackSlots[i];
                     const t = tid !== null ? tileMap.get(tid) : null;
-                    html += `<div class="rack-slot" data-slot-idx="${i}">${t ? tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id) }) : ''}</div>`;
+                    html += `<div class="rack-slot" data-slot-idx="${i}">${t ? tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id), justDrawn: t.id === lastDrawnTileId }) : ''}</div>`;
                   }
                   return html;
                 };
@@ -1364,9 +1436,9 @@
       document.getElementById('act-clear-staged')?.addEventListener('click', () => { stagedGroups = []; render(); });
       document.querySelectorAll('[data-unstage]').forEach(b => b.addEventListener('click', () => { stagedGroups.splice(Number(b.dataset.unstage), 1); render(); }));
 
-      document.getElementById('sort-runs')?.addEventListener('click', () => { sfx.click(); layoutRackByRuns(me.hand, oc, on); render(); });
-      document.getElementById('sort-groups')?.addEventListener('click', () => { sfx.click(); layoutRackByGroups(me.hand, oc, on); render(); });
-      document.getElementById('sort-pairs')?.addEventListener('click', () => { sfx.click(); layoutRackByPairs(me.hand, oc, on); render(); });
+      document.getElementById('sort-runs')?.addEventListener('click', () => { sfx.click(); lastDrawnTileId = null; layoutRackByRuns(me.hand, oc, on); render(); });
+      document.getElementById('sort-groups')?.addEventListener('click', () => { sfx.click(); lastDrawnTileId = null; layoutRackByGroups(me.hand, oc, on); render(); });
+      document.getElementById('sort-pairs')?.addEventListener('click', () => { sfx.click(); lastDrawnTileId = null; layoutRackByPairs(me.hand, oc, on); render(); });
 
       document.querySelectorAll('[data-meld-id]').forEach(el => el.addEventListener('click', () => {
         if (state.currentSeat === 0 && state.phase === 'PLAY_OR_DISCARD' && me.opened && selectedIds.length === 1) doLayOffOrSwap(0, selectedIds[0], el.dataset.meldId);
@@ -1394,6 +1466,20 @@
           sfx.click();
           render();
         });
+      });
+
+      // Drag a tile from rack onto Bottom-Right discard corner to discard it!
+      const dropDiscard = document.getElementById('my-discard-drop');
+      dropDiscard?.addEventListener('dragover', e => { e.preventDefault(); dropDiscard.style.background = 'rgba(255,207,77,0.3)'; });
+      dropDiscard?.addEventListener('dragleave', () => { dropDiscard.style.background = ''; });
+      dropDiscard?.addEventListener('drop', e => {
+        e.preventDefault();
+        dropDiscard.style.background = '';
+        if (dragSlotIdx !== null && rackSlots[dragSlotIdx] !== null) {
+          const tid = rackSlots[dragSlotIdx];
+          dragSlotIdx = null;
+          doDiscard(0, tid);
+        }
       });
     }
 
