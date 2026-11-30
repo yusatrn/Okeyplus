@@ -234,6 +234,9 @@ public class OkeyGameEngine {
         }
 
         boolean firstOpen = !player.isOpened();
+        if (!firstOpen && player.isOpenedByPairs()) {
+            throw new IllegalStateException("Çift ile açtığınız için yeni seri/grup per açamazsınız; yalnızca masadaki perlere tek taş işleyebilir veya yeni çift indirebilirsiniz.");
+        }
         int requiredPoints = state.getMinOpenPoints();
         if (firstOpen && totalPoints < requiredPoints) {
             throw new IllegalArgumentException(
@@ -294,6 +297,10 @@ public class OkeyGameEngine {
 
         PlayerState player = state.getPlayer(seat);
         boolean firstOpen = !player.isOpened();
+        boolean tableHasPairs = state.getTableMelds().stream().anyMatch(m -> m.getType() == MeldType.PAIR);
+        if (!firstOpen && !player.isOpenedByPairs() && !tableHasPairs) {
+            throw new IllegalStateException("Seri/Grup ile el açtığınız için çift açamazsınız. Başka bir oyuncu çift açarsa elinizdeki çiftleri işleyebilirsiniz.");
+        }
         int requiredPairs = state.getMinOpenPairs();
         if (firstOpen && pairTileIdGroups.size() < requiredPairs) {
             throw new IllegalArgumentException(
@@ -349,12 +356,19 @@ public class OkeyGameEngine {
                 state.setMinOpenPairs(Math.max(state.getMinOpenPairs(), validated.size() + 1));
             }
             state.addLog(player.getUsername() + " " + validated.size() + " çiftle el açtı!");
+        } else if (!player.isOpenedByPairs()) {
+            state.addLog(player.getUsername() + " çift alanına " + validated.size() + " çift işledi.");
         } else {
             state.addLog(player.getUsername() + " masaya " + validated.size() + " yeni çift indirdi.");
         }
 
         if (player.getHand().isEmpty()) {
-            finishRound(state, seat, FinishType.PAIR_FINISH);
+            FinishType finishType = player.isOpenedByPairs()
+                    ? FinishType.PAIR_FINISH
+                    : (player.getOpenedTurnNumber() == state.getTurnNumber()
+                    ? FinishType.ELDEN_FINISH
+                    : FinishType.NORMAL);
+            finishRound(state, seat, finishType);
         }
 
         return created;

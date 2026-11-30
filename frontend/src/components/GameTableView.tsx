@@ -455,11 +455,12 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   };
 
   const handleOpenPairs = () => {
+    const canLayOffPairs = Boolean(me?.openedByPairs) || (Boolean(me?.opened) && pairMelds.length > 0);
     let groups: number[][] = [];
     if (stagedGroups.length > 0) {
       groups = stagedGroups;
     } else if (
-      me?.openedByPairs &&
+      canLayOffPairs &&
       selectedIds.length === 2 &&
       selectedPreview.valid &&
       selectedPreview.type === 'PAIR'
@@ -820,20 +821,28 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <button id="btn-stage-meld" className="btn btn-sm" disabled={selectedIds.length < 2} onClick={handleStageSelected}>
                   <Plus size={13} /> Per Ekle {selectedPreview.valid ? `(${selectedPreview.type === 'PAIR' ? 'Çift' : `${selectedPreview.points}p`})` : ''}
                 </button>
-                <button
-                  id="btn-open-101"
-                  className={`btn btn-sm ${me?.opened || liveOpenPoints >= minOpenPoints ? 'btn-emerald' : ''}`}
-                  onClick={handleOpenMelds}
-                >
-                  <CheckCircle2 size={13} /> {me?.opened ? `Per İndir (${liveOpenPoints})` : `${minOpenPoints} Aç (${liveOpenPoints})`}
-                </button>
-                {(!me?.opened || me?.openedByPairs) && (
+                {!me?.openedByPairs && (
+                  <button
+                    id="btn-open-101"
+                    className={`btn btn-sm ${me?.opened || liveOpenPoints >= minOpenPoints ? 'btn-emerald' : ''}`}
+                    onClick={handleOpenMelds}
+                  >
+                    <CheckCircle2 size={13} /> {me?.opened ? `Per İndir (${liveOpenPoints})` : `${minOpenPoints} Aç (${liveOpenPoints})`}
+                  </button>
+                )}
+                {(!me?.opened || me?.openedByPairs || pairMelds.length > 0) && (
                   <button
                     id="btn-open-pairs"
-                    className={`btn btn-sm ${livePairCount >= minOpenPairs ? 'btn-emerald' : ''}`}
+                    className={`btn btn-sm ${(!me?.opened && livePairCount >= minOpenPairs) || (me?.opened && livePairCount > 0) ? 'btn-emerald' : ''}`}
                     onClick={handleOpenPairs}
+                    title={me?.opened && !me?.openedByPairs ? 'Masada çift açıldığı için elindeki çiftleri işleyebilirsin' : undefined}
                   >
-                    <Layers size={13} /> Çift Aç ({livePairCount})
+                    <Layers size={13} />{' '}
+                    {!me?.opened
+                      ? `Çift Aç (${livePairCount})`
+                      : me?.openedByPairs
+                        ? `Çift İndir (${livePairCount})`
+                        : `Çift İşle (${livePairCount})`}
                   </button>
                 )}
                 {me?.opened && (

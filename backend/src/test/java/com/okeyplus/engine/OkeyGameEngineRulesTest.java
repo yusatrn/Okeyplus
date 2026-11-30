@@ -269,6 +269,31 @@ class OkeyGameEngineRulesTest {
     }
 
     @Test
+    void meldOpenedPlayerCanLayOffPairsOnlyIfAnotherPlayerOpenedPairs() {
+        OkeyGameEngine engine = new OkeyGameEngine();
+        List<Tile> hand = List.of(
+                Tile.normal(1, TileColor.RED, 5),
+                Tile.normal(2, TileColor.RED, 5),
+                Tile.normal(3, TileColor.YELLOW, 2)
+        );
+        GameState state = setupControlledState(hand);
+        state.getPlayer(0).setOpened(true);
+        state.getPlayer(0).setOpenedByPairs(false);
+
+        // No pairs on table yet -> meld-opened player CANNOT open pairs
+        assertThrows(IllegalStateException.class, () -> engine.openPairs(state, 0, List.of(List.of(1, 2))));
+
+        // Another player opens a pair on table -> meld-opened player CAN lay off their pair!
+        state.getTableMelds().add(new Meld("P1", MeldType.PAIR, List.of(
+                Tile.normal(40, TileColor.BLACK, 9),
+                Tile.normal(41, TileColor.BLACK, 9)
+        ), 1, 18));
+        engine.openPairs(state, 0, List.of(List.of(1, 2)));
+        assertEquals(2, state.getTableMelds().size());
+        assertEquals(1, state.getPlayer(0).getHand().size());
+    }
+
+    @Test
     void rejectsOutOfTurnAndCheatingTileIds() {
         OkeyGameEngine engine = new OkeyGameEngine();
         GameState state = setupControlledState(List.of(Tile.normal(1, TileColor.RED, 5)));
