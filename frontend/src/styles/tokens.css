@@ -1,0 +1,104 @@
+:root {
+  --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+  /* Dark (Night) UI Chrome — Warm Espresso & Brass (no cliché purple!) */
+  --bg-app: #141210;
+  --bg-surface: #1e1a17;
+  --bg-surface-elevated: #27221d;
+  --bg-surface-hover: #312a24;
+  --border-subtle: rgba(255, 240, 214, 0.11);
+  --border-strong: rgba(255, 240, 214, 0.22);
+
+  --text-primary: #f7f2ea;
+  --text-secondary: #b9afa2;
+  --text-muted: #857b6f;
+
+  --accent-gold: #d9a043;
+  --accent-gold-hover: #eab55c;
+  --accent-emerald: #1f8a5b;
+  --accent-emerald-hover: #26a46d;
+  --accent-crimson: #cf3a47;
+
+  /* Traditional 101 Okey Tile Inks */
+  --tile-ink-red: #c92534;
+  --tile-ink-black: #1b2029;
+  --tile-ink-blue: #1262c4;
+  --tile-ink-yellow: #d18400;
+
+  /* Table Felt Default: Emerald */
+  --table-felt-center: #165c40;
+  --table-felt-edge: #0c3826;
+  --table-rail-light: #6e4527;
+  --table-rail-dark: #3b2211;
+
+  /* Wooden Rack (Istaka) */
+  --rack-wood-top: #9e683a;
+  --rack-wood-mid: #7d4e27;
+  --rack-wood-bottom: #533115;
+  --rack-ledge: #41240e;
+
+  /* Tile Theme Default: Ivory */
+  --tile-bg-top: #fffdf7;
+  --tile-bg-bottom: #efe6d5;
+  --tile-side: #cbbda3;
+  --tile-border: #d9ceb8;
+  --tile-dimple: rgba(160, 140, 110, 0.22);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --shadow-tile: 0 3px 0 var(--tile-side), 0 5px 10px rgba(0, 0, 0, 0.38);
+}
+
+/* Day Mode */
+[data-mode='light'] {
+  --bg-app: #f3efe8;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #faf7f2;
+  --bg-surface-hover: #f0e9de;
+  --border-subtle: rgba(48, 35, 22, 0.11);
+  --border-strong: rgba(48, 35, 22, 0.22);
+
+  --text-primary: #211a14;
+  --text-secondary: #5c5045;
+  --text-muted: #8a7e72;
+  --shadow-soft: 0 10px 30px rgba(40, 28, 16, 0.1);
+}
+
+/* Table Themes */
+[data-table-theme='walnut'] {
+  --table-felt-center: #6b3d22;
+  --table-felt-edge: #3d2111;
+  --table-rail-light: #8f5c38;
+  --table-rail-dark: #4a2a14;
+}
+
+[data-table-theme='midnight'] {
+  --table-felt-center: #193b52;
+  --table-felt-edge: #0d2130;
+  --table-rail-light: #4e3b2e;
+  --table-rail-dark: #281d16;
+}
+
+/* Tile Themes */
+[data-tile-theme='wood'] {
+  --tile-bg-top: #f7e3c4;
+  --tile-bg-bottom: #dfc094;
+  --tile-side: #a68253;
+  --tile-border: #c29d6c;
+  --tile-dimple: rgba(110, 74, 34, 0.22);
+}
+
+[data-tile-theme='obsidian'] {
+  --tile-bg-top: #2f333b;
+  --tile-bg-bottom: #202329;
+  --tile-side: #111317;
+  --tile-border: #424854;
+  --tile-dimple: rgba(255, 255, 255, 0.08);
+  --tile-ink-red: #ff5b69;
+  --tile-ink-black: #f2f4f8;
+  --tile-ink-blue: #58a6ff;
+  --tile-ink-yellow: #f5b942;
+}

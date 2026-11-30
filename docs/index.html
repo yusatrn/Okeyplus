@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Okeyplus — Klasik 101 Okey Online &amp; Akıllı Botlar</title>
+  <meta name="description" content="Klasik Türk 101 Okey kurallarına tam uyumlu, 106 taşlı, 101 ve 5 çift açmalı, taş işlemeli, akıllı botlu modern 101 Okey oyunu." />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100vh; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #141210; color: #f7f2ea; -webkit-font-smoothing: antialiased; }
+    button, input, select { font-family: inherit; }
+
+    /* Table Felt Themes */
+    .felt-emerald { background: radial-gradient(ellipse at 50% 40%, #176244 0%, #0b3322 85%); }
+    .felt-walnut  { background: radial-gradient(ellipse at 50% 40%, #6d3e23 0%, #381e0f 85%); }
+    .felt-midnight{ background: radial-gradient(ellipse at 50% 40%, #1a3f59 0%, #0c2030 85%); }
+
+    /* Buttons */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 13px; border-radius: 9px; border: 1px solid rgba(255,240,214,.18); background: rgba(255,255,255,.1); color: #f7f2ea; font-weight: 600; font-size: 13px; cursor: pointer; transition: transform .12s, filter .15s, background .15s; user-select: none; }
+    .btn:hover:not(:disabled) { background: rgba(255,255,255,.18); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: .42; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(180deg, #f2c36b, #d59a3a); color: #1d1305; border-color: rgba(255,240,200,.4); box-shadow: 0 3px 12px rgba(217,160,67,.28); }
+    .btn-gold:hover:not(:disabled) { filter: brightness(1.06); }
+    .btn-green { background: linear-gradient(180deg, #27a86f, #1b8254); color: #fff; border-color: rgba(255,255,255,.18); }
+    .btn-green:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-red { background: linear-gradient(180deg, #de4755, #b82c3a); color: #fff; border-color: rgba(255,255,255,.16); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+    /* Lobby */
+    .lobby-wrap { max-width: 820px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 18px; }
+    .lobby-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid rgba(255,240,214,.12); }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon { width: 44px; height: 44px; border-radius: 10px; background: linear-gradient(180deg, #fffdf7, #ebe0cc); border: 1px solid #d2c3a8; box-shadow: 0 3px 0 #b8a586; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 17px; color: #c92534; }
+    .chip-pill { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: rgba(217,160,67,.16); color: #f2c36b; border: 1px solid rgba(217,160,67,.35); }
+    .hero-card { border-radius: 18px; padding: 22px; border: 1px solid rgba(242,195,107,.28); box-shadow: 0 12px 32px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: rgba(255,246,232,.85); margin-bottom: 5px; }
+    .input, .select { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid rgba(255,240,214,.22); background: rgba(0,0,0,.38); color: #fff; font-size: 13px; outline: none; }
+    .input:focus, .select:focus { border-color: #f2c36b; }
+    .avatar-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .avatar-btn { width: 36px; height: 36px; border-radius: 9px; font-size: 18px; border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.28); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .avatar-btn.active { border-color: #f2c36b; background: rgba(242,195,107,.24); }
+    .info-card { background: #1e1a17; border: 1px solid rgba(255,240,214,.11); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .seg-row { display: flex; gap: 6px; }
+    .seg-btn { flex: 1; padding: 7px 6px; border-radius: 8px; border: 1px solid rgba(255,240,214,.14); background: rgba(255,255,255,.05); color: #e8dfd3; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .seg-btn.active { border-color: #f2c36b; background: rgba(217,160,67,.18); color: #f2c36b; }
+
+    /* Table Layout */
+    .table-root { min-height: 100vh; display: flex; flex-direction: column; }
+    .table-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; background: rgba(12,9,6,.68); border-bottom: 1px solid rgba(255,240,214,.14); }
+    .opponents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 14px 4px; max-width: 1140px; width: 100%; margin: 0 auto; }
+    .opp-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border-radius: 12px; background: rgba(12,9,6,.5); border: 1px solid rgba(255,240,214,.14); }
+    .opp-card.active { border-color: #f2c36b; background: rgba(48,34,14,.74); box-shadow: 0 0 0 1px rgba(242,195,107,.4), 0 6px 16px rgba(0,0,0,.35); }
+    .opp-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .opp-ava { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+
+    .arena { flex: 1; display: grid; grid-template-columns: 225px 1fr; gap: 12px; padding: 8px 14px 10px; max-width: 1140px; width: 100%; margin: 0 auto; align-items: start; }
+    .piles-box { background: rgba(8,16,11,.46); border: 1px solid rgba(255,240,214,.14); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .piles-row { display: flex; align-items: center; justify-content: space-around; gap: 8px; }
+    .pile-col { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: rgba(255,245,230,.75); font-weight: 600; }
+    .deck-btn { width: 46px; height: 64px; border-radius: 7px; background: linear-gradient(160deg, #b8834d, #74441f); border: 1px solid #d9a773; box-shadow: 0 4px 0 #4a2a10, 0 7px 14px rgba(0,0,0,.45); color: #fff6e6; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+    .deck-btn.glow { box-shadow: 0 0 0 2px #f2c36b, 0 4px 0 #4a2a10, 0 8px 18px rgba(242,195,107,.45); }
+    .deck-btn:disabled { opacity: .65; cursor: default; }
+    .side-btn { background: none; border: none; padding: 0; border-radius: 7px; cursor: pointer; }
+    .side-btn.glow { box-shadow: 0 0 0 2px #f2c36b; }
+    .okey-banner { text-align: center; font-size: 12px; font-weight: 700; padding: 5px 8px; border-radius: 8px; background: rgba(242,195,107,.18); color: #f6cb78; }
+
+    .melds-box { background: rgba(8,16,11,.34); border: 1px solid rgba(255,240,214,.14); border-radius: 16px; padding: 12px; min-height: 200px; max-height: 310px; overflow-y: auto; }
+    .melds-wrap { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 8px; }
+    .meld-pill { display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: 9px; background: rgba(0,0,0,.32); border: 1px solid rgba(255,240,214,.14); }
+    .meld-pill.clickable { border-color: #f2c36b; cursor: pointer; }
+    .meld-pill.clickable:hover { background: rgba(242,195,107,.16); }
+    .meld-pts { font-size: 11px; font-weight: 700; color: #f6cb78; margin-left: 4px; padding: 2px 5px; border-radius: 5px; background: rgba(0,0,0,.4); }
+
+    /* Sculpted 101 Okey Tiles */
+    .okey-tile { position: relative; width: 42px; height: 60px; border-radius: 6px; display: inline-flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 5px; user-select: none; cursor: pointer; transition: transform .13s, box-shadow .13s, opacity .13s; flex-shrink: 0; }
+    .okey-tile.tile-sm { width: 30px; height: 44px; padding-top: 3px; border-radius: 5px; }
+    .tile-ivory { background: linear-gradient(180deg, #fffdf7 0%, #efe6d5 100%); border: 1px solid #d9ceb8; box-shadow: 0 3px 0 #cbbda3, 0 5px 10px rgba(0,0,0,.38); }
+    .tile-wood { background: linear-gradient(180deg, #f7e3c4 0%, #dfc094 100%); border: 1px solid #c29d6c; box-shadow: 0 3px 0 #a68253, 0 5px 10px rgba(0,0,0,.4); }
+    .tile-obsidian { background: linear-gradient(180deg, #323640 0%, #20232a 100%); border: 1px solid #484f5e; box-shadow: 0 3px 0 #111317, 0 5px 10px rgba(0,0,0,.45); }
+    .okey-tile.selected { transform: translateY(-9px); box-shadow: 0 0 0 2px #f2c36b, 0 8px 0 #cbbda3, 0 12px 18px rgba(0,0,0,.5); }
+    .okey-tile.staged { opacity: .38; transform: scale(.94); }
+    .okey-tile.is-okey::after { content: '★'; position: absolute; top: 1px; right: 3px; font-size: 10px; color: #d98a00; }
+    .tile-num { font-weight: 800; font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; }
+    .okey-tile.tile-sm .tile-num { font-size: 14px; }
+    .tile-dimple { width: 10px; height: 10px; border-radius: 999px; background: rgba(145,125,95,.24); box-shadow: inset 0 1px 2px rgba(0,0,0,.22); margin-top: auto; margin-bottom: 6px; }
+    .okey-tile.tile-sm .tile-dimple { width: 6px; height: 6px; margin-bottom: 4px; }
+    .ink-RED    { color: #c92534; }
+    .ink-BLACK  { color: #1b2029; }
+    .ink-BLUE   { color: #1262c4; }
+    .ink-YELLOW { color: #d18400; }
+    .ink-FAKE   { color: #b5651d; }
+    .tile-obsidian .ink-RED    { color: #ff5b69; }
+    .tile-obsidian .ink-BLACK  { color: #f2f4f8; }
+    .tile-obsidian .ink-BLUE   { color: #58a6ff; }
+    .tile-obsidian .ink-YELLOW { color: #f5b942; }
+
+    /* Dock & 2-Row Wooden Istaka */
+    .dock { max-width: 1140px; width: 100%; margin: auto auto 0; padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .action-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(12,9,6,.62); border: 1px solid rgba(255,240,214,.14); }
+    .act-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .turn-pill { padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.1); }
+    .turn-pill.mine { background: rgba(242,195,107,.24); color: #f8cf7d; border: 1px solid rgba(242,195,107,.45); }
+    .staged-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; background: rgba(18,48,32,.84); border: 1px solid rgba(242,195,107,.42); font-size: 12px; }
+    .wooden-rack { background: linear-gradient(180deg, #a26b3c 0%, #7d4e27 55%, #4f2d12 100%); border: 2px solid #ba844f; border-radius: 14px; padding: 9px 10px 10px; box-shadow: inset 0 2px 3px rgba(255,232,198,.28), inset 0 -4px 8px rgba(24,12,3,.65), 0 10px 24px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; }
+    .rack-row { display: flex; align-items: flex-end; gap: 4px; min-height: 68px; padding: 4px 6px 7px; border-radius: 8px; background: linear-gradient(180deg, rgba(18,9,2,.24), rgba(18,9,2,.45)); border-bottom: 4px solid #3c200b; overflow-x: auto; }
+
+    /* Modal & Toast */
+    .modal-bg { position: fixed; inset: 0; background: rgba(6,4,2,.76); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+    .modal-box { width: 100%; max-width: 500px; background: #1e1a17; border: 1px solid rgba(242,195,107,.35); border-radius: 16px; padding: 20px; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+    .score-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 12px 0 16px; }
+    .score-tbl th, .score-tbl td { padding: 8px 6px; border-bottom: 1px solid rgba(255,240,214,.1); text-align: left; }
+    .score-tbl th { color: #a39789; font-size: 11px; text-transform: uppercase; }
+    .toast { position: fixed; top: 56px; right: 14px; z-index: 120; padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; box-shadow: 0 10px 26px rgba(0,0,0,.5); border: 1px solid #f2c36b; background: #221c16; color: #fdf5e6; }
+    .toast.err { border-color: #e25360; background: #361418; color: #ffd9dd; }
+
+    @media (max-width: 780px) {
+      .grid-2, .grid-3, .opponents, .arena { grid-template-columns: 1fr; }
+      .okey-tile { width: 36px; height: 54px; }
+      .tile-num { font-size: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>
+  (() => {
+    let audioCtx = null;
+    const prefs = JSON.parse(localStorage.getItem('okeyplus_prefs_v2') || '{"username":"Oyuncu","avatar":"👑","tableTheme":"emerald","tileTheme":"ivory","sound":true,"chips":5000,"wins":0,"losses":0,"difficulty":"MEDIUM","maxRounds":3,"bet":250}');
+    function savePrefs() { localStorage.setItem('okeyplus_prefs_v2', JSON.stringify(prefs)); }
+
+    function playTone(f1, f2, dur, vol = 0.14, type = 'triangle') {
+      if (!prefs.sound) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, now);
+        osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
+        g.gain.setValueAtTime(vol, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + dur + 0.01);
+      } catch {}
+    }
+    const sfx = {
+      click: () => playTone(680, 220, 0.045, 0.14),
+      discard: () => playTone(420, 140, 0.08, 0.18, 'sine'),
+      open: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, f * 1.02, 0.18, 0.13), i * 65)),
+      err: () => playTone(190, 130, 0.13, 0.1, 'sawtooth'),
+    };
+
+    const COLORS = ['RED', 'BLACK', 'BLUE', 'YELLOW'];
+    const COLOR_TR = { RED: 'Kırmızı', BLACK: 'Siyah', BLUE: 'Mavi', YELLOW: 'Sarı' };
+    const COLOR_ORDER = { RED: 0, BLACK: 1, BLUE: 2, YELLOW: 3 };
+
+    function createDeck() {
+      const deck = []; let id = 1;
+      for (let copy = 0; copy < 2; copy++)
+        for (const c of COLORS)
+          for (let n = 1; n <= 13; n++) deck.push({ id: id++, color: c, number: n, fakeJoker: false });
+      deck.push({ id: id++, color: null, number: 0, fakeJoker: true });
+      deck.push({ id: id++, color: null, number: 0, fakeJoker: true });
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    const isOkey = (t, oc, on) => !t.fakeJoker && t.color === oc && t.number === on;
+    const effColor = (t, oc) => (t.fakeJoker ? oc : t.color);
+    const effNum = (t, on) => (t.fakeJoker ? on : t.number);
+
+    function validateRun(tiles, oc, on) {
+      if (tiles.length < 3 || tiles.length > 13) return { valid: false };
+      const okeys = tiles.filter(t => isOkey(t, oc, on));
+      const regs = tiles.filter(t => !isOkey(t, oc, on));
+      if (!regs.length) return { valid: false };
+      const col = effColor(regs[0], oc), map = new Map();
+      for (const t of regs) {
+        if (effColor(t, oc) !== col) return { valid: false };
+        const n = effNum(t, on);
+        if (map.has(n)) return { valid: false };
+        map.set(n, t);
+      }
+      const len = tiles.length; let best = null;
+      const trySeq = (seq) => {
+        for (const n of map.keys()) if (!seq.includes(n)) return;
+        if (seq.length - map.size !== okeys.length) return;
+        let oi = 0, pts = 0;
+        const ordered = seq.map(n => { pts += n; return map.get(n) || okeys[oi++]; });
+        if (!best || pts > best.points) best = { valid: true, type: 'RUN', ordered, points: pts };
+      };
+      for (let s = 1; s + len - 1 <= 13; s++) trySeq(Array.from({ length: len }, (_, i) => s + i));
+      if (len <= 13 && 15 - len >= 2) {
+        const seq = []; for (let n = 15 - len; n <= 13; n++) seq.push(n); seq.push(1); trySeq(seq);
+      }
+      return best || { valid: false };
+    }
+
+    function validateGroup(tiles, oc, on) {
+      if (tiles.length < 3 || tiles.length > 4) return { valid: false };
+      const okeys = tiles.filter(t => isOkey(t, oc, on));
+      const regs = tiles.filter(t => !isOkey(t, oc, on));
+      if (!regs.length) return { valid: false };
+      const num = effNum(regs[0], on), seen = new Set();
+      for (const t of regs) {
+        if (effNum(t, on) !== num) return { valid: false };
+        const c = effColor(t, oc);
+        if (seen.has(c)) return { valid: false };
+        seen.add(c);
+      }
+      const ordered = [...regs.sort((a, b) => COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]), ...okeys];
+      return { valid: true, type: 'GROUP', ordered, points: num * tiles.length };
+    }
+
+    function validatePair(tiles, oc, on) {
+      if (tiles.length !== 2) return { valid: false };
+      const [a, b] = tiles;
+      const aO = isOkey(a, oc, on), bO = isOkey(b, oc, on);
+      if (aO && bO) return { valid: true, type: 'PAIR', ordered: [a, b], points: on * 2 };
+      if (aO) return { valid: true, type: 'PAIR', ordered: [b, a], points: effNum(b, on) * 2 };
+      if (bO) return { valid: true, type: 'PAIR', ordered: [a, b], points: effNum(a, on) * 2 };
+      if (effColor(a, oc) === effColor(b, oc) && effNum(a, on) === effNum(b, on))
+        return { valid: true, type: 'PAIR', ordered: [a, b], points: effNum(a, on) * 2 };
+      return { valid: false };
+    }
+
+    function validateMeld(tiles, oc, on) {
+      if (tiles.length === 2) return validatePair(tiles, oc, on);
+      const r = validateRun(tiles, oc, on), g = validateGroup(tiles, oc, on);
+      if (r.valid && g.valid) return r.points >= g.points ? r : g;
+      return r.valid ? r : g.valid ? g : { valid: false };
+    }
+
+    function validateLayOff(meld, tile, oc, on) {
+      if (meld.type === 'PAIR') return { valid: false };
+      const comb = [...meld.tiles, tile];
+      return meld.type === 'RUN' ? validateRun(comb, oc, on) : validateGroup(comb, oc, on);
+    }
+
+    function trySwapOkey(meld, tile, oc, on) {
+      if (meld.type === 'PAIR' || isOkey(tile, oc, on)) return null;
+      for (let i = 0; i < meld.tiles.length; i++) {
+        if (!isOkey(meld.tiles[i], oc, on)) continue;
+        const swapped = [...meld.tiles]; swapped[i] = tile;
+        const res = meld.type === 'RUN' ? validateRun(swapped, oc, on) : validateGroup(swapped, oc, on);
+        if (res.valid && res.points === meld.points) return { reclaimed: meld.tiles[i], updated: res };
+      }
+      return null;
+    }
+
+    function findBestMelds(hand, oc, on, useOkeys) {
+      const okeys = hand.filter(t => isOkey(t, oc, on));
+      const regs = hand.filter(t => !isOkey(t, oc, on));
+      const byCN = { RED: {}, BLACK: {}, BLUE: {}, YELLOW: {} };
+      for (const t of regs) { const c = effColor(t, oc), n = effNum(t, on); (byCN[c][n] = byCN[c][n] || []).push(t); }
+      const cands = [];
+      const addC = (ts) => {
+        const v = validateMeld(ts, oc, on);
+        if (v.valid && (v.type === 'RUN' || v.type === 'GROUP'))
+          cands.push({ tiles: v.ordered, ids: new Set(v.ordered.map(x => x.id)), points: v.points, type: v.type });
+      };
+      for (const c of COLORS) {
+        for (let s = 1; s <= 12; s++) {
+          const seq = [];
+          for (let n = s; n <= 13; n++) { if (!byCN[c][n]) break; seq.push(byCN[c][n][0]); if (seq.length >= 3) addC([...seq]); }
+          if (s <= 12 && byCN[c][13] && byCN[c][1]) {
+            const w = []; let ok = true;
+            for (let n = s; n <= 13; n++) { if (!byCN[c][n]) { ok = false; break; } w.push(byCN[c][n][0]); }
+            if (ok) { w.push(byCN[c][1][0]); if (w.length >= 3) addC(w); }
+          }
+        }
+      }
+      for (let n = 1; n <= 13; n++) {
+        const ds = COLORS.map(c => byCN[c][n]?.[0]).filter(Boolean);
+        if (ds.length === 3) addC(ds);
+        if (ds.length === 4) { addC(ds); for (let i = 0; i < 4; i++) addC(ds.filter((_, k) => k !== i)); }
+      }
+      if (useOkeys && okeys.length) {
+        const o1 = okeys[0];
+        for (const c of COLORS) for (let n = 1; n <= 12; n++) {
+          if (byCN[c][n] && byCN[c][n + 1]) addC([byCN[c][n][0], byCN[c][n + 1][0], o1]);
+          if (n <= 11 && byCN[c][n] && byCN[c][n + 2]) addC([byCN[c][n][0], byCN[c][n + 2][0], o1]);
+        }
+        for (let n = 1; n <= 13; n++) {
+          const ds = COLORS.map(c => byCN[c][n]?.[0]).filter(Boolean);
+          for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) addC([ds[i], ds[j], o1]);
+        }
+      }
+      cands.sort((a, b) => b.points - a.points);
+      let bestPts = 0, bestMelds = [], nodes = 0;
+      const used = new Set();
+      function dfs(idx, cur, pts, depth) {
+        if (pts > bestPts) { bestPts = pts; bestMelds = [...cur]; }
+        if (++nodes > 2500 || idx >= cands.length || depth >= 7) return;
+        const c = cands[idx];
+        let clash = false;
+        for (const id of c.ids) if (used.has(id)) { clash = true; break; }
+        if (!clash) {
+          c.ids.forEach(id => used.add(id)); cur.push(c);
+          dfs(idx + 1, cur, pts + c.points, depth + 1);
+          cur.pop(); c.ids.forEach(id => used.delete(id));
+        }
+        dfs(idx + 1, cur, pts, depth);
+      }
+      dfs(0, [], 0, 0);
+      return { melds: bestMelds, points: bestPts };
+    }
+
+    function findBestPairs(hand, oc, on) {
+      const okeys = hand.filter(t => isOkey(t, oc, on));
+      const map = new Map();
+      for (const t of hand) {
+        if (isOkey(t, oc, on)) continue;
+        const k = effColor(t, oc) + '-' + effNum(t, on);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(t);
+      }
+      const pairs = [], singles = [];
+      for (const arr of map.values()) { if (arr.length >= 2) pairs.push([arr[0], arr[1]]); else singles.push(arr[0]); }
+      singles.sort((a, b) => effNum(b, on) - effNum(a, on));
+      let oi = 0;
+      for (const s of singles) { if (oi >= okeys.length) break; pairs.push([s, okeys[oi++]]); }
+      return pairs;
+    }
+
+    let screen = 'LOBBY', state = null, selectedIds = [], stagedGroups = [], swapOkeyMode = false, dragTileId = null;
+    let toastMsg = null, toastTimer = null, botTimer = null, countdownTimer = null, settingsOpen = false;
+
+    function notify(msg, tone = 'info') {
+      toastMsg = { msg, tone };
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastMsg = null; render(); }, 3200);
+      render();
+    }
+
+    function startNewMatch() {
+      const diff = prefs.difficulty;
+      state = {
+        round: 0, maxRounds: Number(prefs.maxRounds) || 3, bet: Number(prefs.bet) || 250, turnNumber: 1,
+        players: [
+          { seat: 0, name: prefs.username || 'Oyuncu', avatar: prefs.avatar || '👑', bot: false, totalScore: 0 },
+          { seat: 1, name: 'Usta Kemal', avatar: '🦁', bot: true, diff, totalScore: 0 },
+          { seat: 2, name: 'Zeynep AI', avatar: '🦉', bot: true, diff, totalScore: 0 },
+          { seat: 3, name: 'Kaptan Murat', avatar: '🦊', bot: true, diff, totalScore: 0 },
+        ],
+        tableMelds: [], log: [], lastSummary: null, phase: 'PLAY_OR_DISCARD',
+      };
+      screen = 'TABLE';
+      startRound();
+    }
+
+    function startRound() {
+      clearTimeout(botTimer);
+      state.round++; state.turnNumber = 1; state.tableMelds = []; state.lastSummary = null; state.takenDiscard = null; state.mustOpen = false;
+      selectedIds = []; stagedGroups = []; swapOkeyMode = false;
+      const deck = createDeck();
+      const indicator = deck.splice(deck.findIndex(t => !t.fakeJoker), 1)[0];
+      state.indicator = indicator; state.okeyColor = indicator.color; state.okeyNumber = (indicator.number % 13) + 1;
+      const starter = (state.round - 1) % 4;
+      state.currentSeat = starter; state.phase = 'PLAY_OR_DISCARD';
+      for (let s = 0; s < 4; s++) {
+        const p = state.players[s];
+        p.hand = []; p.discards = []; p.opened = false; p.openedByPairs = false; p.openedTurn = -1; p.openPoints = 0; p.roundPenalty = 0;
+        for (let i = 0; i < (s === starter ? 22 : 21); i++) p.hand.push(deck.pop());
+      }
+      state.deck = deck; state.deadline = Date.now() + 45000;
+      state.log = [`El ${state.round} başladı! Gösterge: ${COLOR_TR[indicator.color]} ${indicator.number} • Okey: ${COLOR_TR[state.okeyColor]} ${state.okeyNumber}`];
+      startCountdown(); render(); scheduleBotIfNeeded();
+    }
+
+    function startCountdown() {
+      clearInterval(countdownTimer);
+      countdownTimer = setInterval(() => {
+        if (!state || (state.phase !== 'DRAW' && state.phase !== 'PLAY_OR_DISCARD')) return;
+        const p = state.players[state.currentSeat];
+        if (!p.bot && Date.now() > state.deadline) {
+          if (state.phase === 'DRAW') doDrawDeck(0);
+          if (state.phase === 'PLAY_OR_DISCARD') {
+            if (state.mustOpen) { doReturnDiscard(); doDrawDeck(0); }
+            if (state.phase === 'PLAY_OR_DISCARD') {
+              const nonOkey = p.hand.filter(t => !isOkey(t, state.okeyColor, state.okeyNumber));
+              const d = (nonOkey.length ? nonOkey : p.hand).sort((a, b) => effNum(b, state.okeyNumber) - effNum(a, state.okeyNumber))[0];
+              notify('Süre doldu! Otomatik taş atıldı.');
+              doDiscard(0, d.id);
+            }
+          }
+        } else {
+          const el = document.getElementById('turn-timer-sec');
+          if (el) el.textContent = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000)) + 's';
+        }
+      }, 500);
+    }
+
+    function finishRound(winnerSeat, finishType) {
+      clearTimeout(botTimer);
+      const mult = finishType === 'ELDEN_OKEY_FINISH' ? 4 : (finishType === 'NORMAL' || finishType === 'DECK_EMPTY') ? 1 : 2;
+      const bonus = finishType === 'ELDEN_OKEY_FINISH' ? -404 : finishType === 'NORMAL' ? -101 : finishType === 'DECK_EMPTY' ? 0 : -202;
+      const scores = state.players.map(p => {
+        let pen = 0, note = '';
+        if (finishType !== 'DECK_EMPTY' && p.seat === winnerSeat) {
+          pen = bonus;
+          note = finishType === 'OKEY_DISCARD' ? 'Okey ile bitirdi (-202)' : finishType === 'PAIR_FINISH' ? 'Çiftten bitirdi (-202)' : finishType === 'ELDEN_FINISH' ? 'Elden bitirdi (-202)' : 'Elini bitirdi (-101)';
+        } else {
+          let base = 202;
+          if (p.opened) {
+            base = p.hand.reduce((acc, t) => acc + (isOkey(t, state.okeyColor, state.okeyNumber) ? 101 : effNum(t, state.okeyNumber)), 0);
+            note = `Kalan taş: ${base}`;
+          } else note = 'Açmadı (202)';
+          const pairM = (p.opened && p.openedByPairs) ? 2 : 1;
+          pen = base * mult * pairM;
+          if (pairM > 1) note += ' ×2 (Çift)';
+          if (mult > 1) note += ` ×${mult}`;
+        }
+        p.roundPenalty = pen; p.totalScore += pen;
+        return { seat: p.seat, name: p.name, avatar: p.avatar, pen, total: p.totalScore, note };
+      });
+      const resolvedWinner = finishType === 'DECK_EMPTY' ? [...state.players].sort((a, b) => a.roundPenalty - b.roundPenalty)[0].seat : winnerSeat;
+      state.lastSummary = { round: state.round, winnerName: state.players[resolvedWinner].name, finishType, scores };
+      state.phase = state.round >= state.maxRounds ? 'GAME_OVER' : 'ROUND_OVER';
+      sfx.open();
+      if (state.phase === 'GAME_OVER') {
+        const mw = [...state.players].sort((a, b) => a.totalScore - b.totalScore)[0];
+        if (mw.seat === 0) { prefs.wins++; prefs.chips += state.bet * 3; } else { prefs.losses++; prefs.chips = Math.max(0, prefs.chips - state.bet); }
+        savePrefs();
+      }
+      render();
+    }
+
+    function doDrawDeck(seat) {
+      if (state.phase !== 'DRAW' || state.currentSeat !== seat) return;
+      if (!state.deck.length) { finishRound(-1, 'DECK_EMPTY'); return; }
+      state.players[seat].hand.push(state.deck.pop());
+      state.phase = 'PLAY_OR_DISCARD'; state.takenDiscard = null; state.mustOpen = false;
+      state.log.push(`${state.players[seat].name} ortadan taş çekti.`);
+      if (seat === 0) sfx.click();
+      render();
+    }
+
+    function doDrawDiscard(seat) {
+      if (state.phase !== 'DRAW' || state.currentSeat !== seat) return;
+      const prev = state.players[(seat + 3) % 4];
+      if (!prev.discards.length) return;
+      const t = prev.discards.pop();
+      state.players[seat].hand.push(t);
+      state.phase = 'PLAY_OR_DISCARD'; state.takenDiscard = { tile: t, fromSeat: prev.seat }; state.mustOpen = !state.players[seat].opened;
+      state.log.push(`${state.players[seat].name} yan taşı aldı.`);
+      if (seat === 0) sfx.click();
+      render();
+    }
+
+    function doReturnDiscard() {
+      if (!state.takenDiscard) return;
+      const p = state.players[state.currentSeat];
+      const idx = p.hand.findIndex(t => t.id === state.takenDiscard.tile.id);
+      if (idx === -1) return;
+      p.hand.splice(idx, 1);
+      state.players[state.takenDiscard.fromSeat].discards.push(state.takenDiscard.tile);
+      state.takenDiscard = null; state.mustOpen = false; state.phase = 'DRAW';
+      sfx.click(); render();
+    }
+
+    function doOpenMelds(seat, idGroups) {
+      const p = state.players[seat], validated = [], used = new Set(); let totalPts = 0;
+      for (const g of idGroups) {
+        const ts = g.map(id => p.hand.find(t => t.id === id)).filter(Boolean);
+        if (ts.length !== g.length) return notify('Seçili taşlar elinizde bulunmuyor.', 'err');
+        for (const id of g) if (used.has(id)) return notify('Aynı taş iki kez kullanılamaz.', 'err'); else used.add(id);
+        const v = validateMeld(ts, state.okeyColor, state.okeyNumber);
+        if (!v.valid || (v.type !== 'RUN' && v.type !== 'GROUP')) return notify('Geçersiz per: Seri veya Grup kurallarına uymuyor.', 'err');
+        validated.push(v); totalPts += v.points;
+      }
+      if (!p.opened && totalPts < 101) { sfx.err(); return notify(`El açmak için en az 101 puan gerekir (Mevcut: ${totalPts}).`, 'err'); }
+      for (const v of validated) {
+        state.tableMelds.push({ id: 'M' + Math.random().toString(36).slice(2, 7), type: v.type, tiles: v.ordered, points: v.points, ownerSeat: seat });
+        v.ordered.forEach(t => { p.hand = p.hand.filter(x => x.id !== t.id); });
+      }
+      if (!p.opened) { p.opened = true; p.openedByPairs = false; p.openedTurn = state.turnNumber; p.openPoints = totalPts; state.mustOpen = false; state.log.push(`${p.name} ${totalPts} puanla el açtı!`); }
+      else { p.openPoints += totalPts; state.log.push(`${p.name} masaya yeni per indirdi (+${totalPts}).`); }
+      if (seat === 0) { sfx.open(); selectedIds = []; stagedGroups = []; }
+      if (!p.hand.length) { finishRound(seat, p.openedTurn === state.turnNumber ? 'ELDEN_FINISH' : 'NORMAL'); return; }
+      render();
+    }
+
+    function doOpenPairs(seat, idGroups) {
+      const p = state.players[seat];
+      if (!p.opened && idGroups.length < 5) { sfx.err(); return notify(`Çift açmak için en az 5 çift gerekir (Seçilen: ${idGroups.length}).`, 'err'); }
+      const validated = [];
+      for (const g of idGroups) {
+        const ts = g.map(id => p.hand.find(t => t.id === id)).filter(Boolean);
+        const v = validatePair(ts, state.okeyColor, state.okeyNumber);
+        if (!v.valid) { sfx.err(); return notify('Seçili taşlar geçerli çift değil.', 'err'); }
+        validated.push(v);
+      }
+      for (const v of validated) {
+        state.tableMelds.push({ id: 'P' + Math.random().toString(36).slice(2, 7), type: 'PAIR', tiles: v.ordered, points: v.points, ownerSeat: seat });
+        v.ordered.forEach(t => { p.hand = p.hand.filter(x => x.id !== t.id); });
+      }
+      if (!p.opened) { p.opened = true; p.openedByPairs = true; p.openedTurn = state.turnNumber; state.mustOpen = false; state.log.push(`${p.name} ${validated.length} çiftle el açtı!`); }
+      if (seat === 0) { sfx.open(); selectedIds = []; stagedGroups = []; }
+      if (!p.hand.length) { finishRound(seat, 'PAIR_FINISH'); return; }
+      render();
+    }
+
+    function doLayOffOrSwap(seat, tileId, meldId) {
+      const p = state.players[seat], tile = p.hand.find(t => t.id === tileId), meld = state.tableMelds.find(m => m.id === meldId);
+      if (!p.opened || !tile || !meld) return;
+      if (seat === 0 && swapOkeyMode) {
+        const sw = trySwapOkey(meld, tile, state.okeyColor, state.okeyNumber);
+        if (!sw) { sfx.err(); return notify('Bu taş bu perdeki Okey ile değiştirilemez.', 'err'); }
+        p.hand = p.hand.filter(t => t.id !== tileId); p.hand.push(sw.reclaimed);
+        meld.tiles = sw.updated.ordered; meld.points = sw.updated.points;
+        swapOkeyMode = false; selectedIds = []; sfx.open();
+        state.log.push(`${p.name} masadaki perden Okey aldı!`); render(); return;
+      }
+      const v = validateLayOff(meld, tile, state.okeyColor, state.okeyNumber);
+      if (!v.valid) { sfx.err(); return notify('Bu taş seçilen pere işlenemez.', 'err'); }
+      p.hand = p.hand.filter(t => t.id !== tileId); meld.tiles = v.ordered; meld.points = v.points;
+      if (seat === 0) { sfx.click(); selectedIds = []; }
+      state.log.push(`${p.name} masadaki pere taş işledi.`);
+      if (!p.hand.length) { finishRound(seat, p.openedByPairs ? 'PAIR_FINISH' : 'NORMAL'); return; }
+      render();
+    }
+
+    function doDiscard(seat, tileId) {
+      if (state.phase !== 'PLAY_OR_DISCARD' || state.currentSeat !== seat) return;
+      if (state.mustOpen) { sfx.err(); return notify('Yan taş aldığınız için önce elinizi açmalı veya yan taşı geri koymalısınız.', 'err'); }
+      const p = state.players[seat], idx = p.hand.findIndex(t => t.id === tileId);
+      if (idx === -1) return;
+      const [tile] = p.hand.splice(idx, 1); p.discards.push(tile);
+      if (seat === 0) { sfx.discard(); selectedIds = []; }
+      if (!p.hand.length) {
+        const okeyFin = isOkey(tile, state.okeyColor, state.okeyNumber), elden = p.opened && p.openedTurn === state.turnNumber;
+        finishRound(seat, (elden && okeyFin) ? 'ELDEN_OKEY_FINISH' : okeyFin ? 'OKEY_DISCARD' : p.openedByPairs ? 'PAIR_FINISH' : elden ? 'ELDEN_FINISH' : 'NORMAL');
+        return;
+      }
+      state.takenDiscard = null; state.mustOpen = false; state.currentSeat = (seat + 1) % 4; state.turnNumber++; state.phase = 'DRAW'; state.deadline = Date.now() + 45000;
+      state.log.push(`${p.name} taş attı. Sıra: ${state.players[state.currentSeat].name}`);
+      render(); scheduleBotIfNeeded();
+    }
+
+    function scheduleBotIfNeeded() {
+      clearTimeout(botTimer);
+      if (!state || (state.phase !== 'DRAW' && state.phase !== 'PLAY_OR_DISCARD')) return;
+      const p = state.players[state.currentSeat];
+      if (!p.bot) return;
+      botTimer = setTimeout(() => runBotTurn(p.seat), 900);
+    }
+
+    function runBotTurn(seat) {
+      const p = state.players[seat], oc = state.okeyColor, on = state.okeyNumber, diff = p.diff || 'MEDIUM';
+      if (state.phase === 'DRAW') {
+        const prevD = state.players[(seat + 3) % 4].discards.slice(-1)[0]; let took = false;
+        if (prevD && diff !== 'EASY') {
+          if (p.opened && (isOkey(prevD, oc, on) || state.tableMelds.some(m => validateLayOff(m, prevD, oc, on).valid))) { doDrawDiscard(seat); took = true; }
+          else if (!p.opened) {
+            const sim = [...p.hand, prevD];
+            if (findBestMelds(sim, oc, on, diff === 'HARD').points >= 101 || findBestPairs(sim, oc, on).length >= 5) { doDrawDiscard(seat); took = true; }
+          }
+        }
+        if (!took) doDrawDeck(seat);
+        if (state.phase !== 'PLAY_OR_DISCARD') return;
+      }
+      if (!p.opened) {
+        const plan = findBestMelds(p.hand, oc, on, diff !== 'EASY');
+        if (plan.points >= 101) { doOpenMelds(seat, plan.melds.map(m => m.tiles.map(t => t.id))); if (state.phase !== 'PLAY_OR_DISCARD') return; }
+        else {
+          const pairs = findBestPairs(p.hand, oc, on);
+          if (pairs.length >= (diff === 'EASY' ? 6 : 5)) { doOpenPairs(seat, pairs.map(pr => pr.map(t => t.id))); if (state.phase !== 'PLAY_OR_DISCARD') return; }
+        }
+      }
+      if (p.opened) {
+        let moved = true;
+        while (moved && state.phase === 'PLAY_OR_DISCARD') {
+          moved = false;
+          for (const t of [...p.hand]) {
+            if (p.hand.length === 1 && isOkey(t, oc, on)) break;
+            if (isOkey(t, oc, on) && p.hand.length > 2) continue;
+            for (const m of state.tableMelds) {
+              if (validateLayOff(m, t, oc, on).valid) { doLayOffOrSwap(seat, t.id, m.id); moved = true; break; }
+            }
+            if (moved || state.phase !== 'PLAY_OR_DISCARD') break;
+          }
+        }
+      }
+      if (state.phase === 'PLAY_OR_DISCARD') {
+        if (state.mustOpen) { doReturnDiscard(); doDrawDeck(seat); if (state.phase !== 'PLAY_OR_DISCARD') return; }
+        const cands = p.hand.filter(t => !isOkey(t, oc, on)), pool = cands.length ? cands : p.hand;
+        let pick = pool[0];
+        if (diff === 'EASY') pick = pool[Math.floor(Math.random() * pool.length)];
+        else {
+          let bestScore = Infinity;
+          for (const t of pool) {
+            let keep = p.opened ? -effNum(t, on) * 1.4 : effNum(t, on) * 0.5;
+            for (const o of p.hand) {
+              if (o.id === t.id || isOkey(o, oc, on)) continue;
+              if (effColor(o, oc) === effColor(t, oc) && Math.abs(effNum(o, on) - effNum(t, on)) === 1) keep += 18;
+              if (effColor(o, oc) !== effColor(t, oc) && effNum(o, on) === effNum(t, on)) keep += 15;
+            }
+            if (keep < bestScore) { bestScore = keep; pick = t; }
+          }
+        }
+        doDiscard(seat, pick.id);
+      }
+    }
+
+    function tileHtml(t, oc, on, opts = {}) {
+      const okey = isOkey(t, oc, on), ink = t.fakeJoker ? 'ink-FAKE' : `ink-${t.color}`;
+      const cls = ['okey-tile', `tile-${prefs.tileTheme}`, opts.sm ? 'tile-sm' : '', opts.selected ? 'selected' : '', opts.staged ? 'staged' : '', okey ? 'is-okey' : ''].filter(Boolean).join(' ');
+      const attrs = opts.rack ? `draggable="true" data-tile-id="${t.id}"` : '';
+      return `<div class="${cls}" ${attrs} title="${t.fakeJoker ? 'Sahte Okey' : okey ? 'OKEY' : COLOR_TR[t.color] + ' ' + t.number}"><span class="tile-num ${ink}">${t.fakeJoker ? '★' : t.number}</span><span class="tile-dimple"></span></div>`;
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      if (screen === 'LOBBY') { root.innerHTML = renderLobby(); bindLobbyEvents(); }
+      else { root.innerHTML = renderTable(); bindTableEvents(); }
+    }
+
+    function renderLobby() {
+      const avatars = ['👑', '🦁', '🦊', '🦉', '🐺', '🐱', '💎', '🔥'];
+      return `<div class="lobby-wrap">
+        <header class="lobby-head">
+          <div class="brand">
+            <div class="brand-icon">101</div>
+            <div><div style="font-size:20px;font-weight:800">Okeyplus — Klasik 101 Okey</div><div style="font-size:12px;color:#a39789">106 Taş • 101 &amp; 5 Çift Açma • Taş İşleme • Stratejik Botlar</div></div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span class="chip-pill">🪙 ${prefs.chips.toLocaleString('tr-TR')} Çip</span>
+            <span class="chip-pill" style="background:rgba(255,255,255,.07);color:#f7f2ea;border-color:rgba(255,255,255,.15)">🏆 ${prefs.wins}G / ${prefs.losses}M</span>
+          </div>
+        </header>
+
+        <section class="hero-card felt-${prefs.tableTheme}">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><div style="font-size:19px;font-weight:800">Hızlı 101 Okey Masası Başlat</div><div style="font-size:13px;opacity:.82;margin-top:2px">Klasik 101 kurallarıyla 3 akıllı bota karşı hemen oyna.</div></div>
+            <span style="font-size:28px">${prefs.avatar}</span>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>Oyuncu Adın</label><input id="inp-username" class="input" value="${prefs.username}" maxlength="20" /></div>
+            <div class="field"><label>Avatar</label><div class="avatar-row">${avatars.map(a => `<button type="button" data-avatar="${a}" class="avatar-btn ${prefs.avatar === a ? 'active' : ''}">${a}</button>`).join('')}</div></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>Bot Seviyesi</label><select id="sel-diff" class="select"><option value="EASY" ${prefs.difficulty === 'EASY' ? 'selected' : ''}>Kolay</option><option value="MEDIUM" ${prefs.difficulty === 'MEDIUM' ? 'selected' : ''}>Orta</option><option value="HARD" ${prefs.difficulty === 'HARD' ? 'selected' : ''}>Zor (Usta)</option></select></div>
+            <div class="field"><label>El Sayısı</label><select id="sel-rounds" class="select"><option value="1" ${prefs.maxRounds == 1 ? 'selected' : ''}>Tek El</option><option value="3" ${prefs.maxRounds == 3 ? 'selected' : ''}>3 El</option><option value="5" ${prefs.maxRounds == 5 ? 'selected' : ''}>5 El</option></select></div>
+            <div class="field"><label>Masa Bahsi</label><select id="sel-bet" class="select"><option value="100" ${prefs.bet == 100 ? 'selected' : ''}>100 Çip</option><option value="250" ${prefs.bet == 250 ? 'selected' : ''}>250 Çip</option><option value="500" ${prefs.bet == 500 ? 'selected' : ''}>500 Çip</option><option value="1000" ${prefs.bet == 1000 ? 'selected' : ''}>1.000 Çip</option></select></div>
+          </div>
+          <button id="btn-start-match" class="btn btn-gold" style="width:100%;padding:13px;font-size:15px">▶ Hemen 101 Okey Oyna</button>
+        </section>
+
+        <div class="grid-2">
+          <div class="info-card">
+            <strong style="font-size:14px">Masa &amp; Taş Tasarımı</strong>
+            <div class="seg-row">${[['emerald','Zümrüt'],['walnut','Ceviz'],['midnight','Lacivert']].map(([id,l]) => `<button data-table-theme="${id}" class="seg-btn ${prefs.tableTheme === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+            <div class="seg-row">${[['ivory','Fildişi'],['wood','Ahşap'],['obsidian','Obsidyen']].map(([id,l]) => `<button data-tile-theme="${id}" class="seg-btn ${prefs.tileTheme === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+            <button id="btn-toggle-sound" class="btn btn-sm" style="width:100%">${prefs.sound ? '🔊 Ses Efektleri: Açık' : '🔇 Ses Efektleri: Kapalı'}</button>
+          </div>
+          <div class="info-card" style="font-size:12.5px;color:#c7bdb0;line-height:1.5">
+            <strong style="font-size:14px;color:#f7f2ea">Klasik 101 Kuralları</strong>
+            <div>• <strong>Açılış:</strong> Seri/Grup perlerle en az <strong>101 puan</strong> veya <strong>5 çift</strong>.</div>
+            <div>• <strong>Taş İşleme:</strong> Açtıktan sonra 1 taş seçip masadaki uygun pere tıkla.</div>
+            <div>• <strong>Sürükle-Bırak:</strong> Istakadaki taşları sürükleyerek istediğin gibi sırala.</div>
+            <div>• <strong>Ceza:</strong> Açmayan 202, elde Okey 101, özel bitişlerde cezalar ×2!</div>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function bindLobbyEvents() {
+      document.getElementById('inp-username')?.addEventListener('input', e => { prefs.username = e.target.value; savePrefs(); });
+      document.getElementById('sel-diff')?.addEventListener('change', e => { prefs.difficulty = e.target.value; savePrefs(); });
+      document.getElementById('sel-rounds')?.addEventListener('change', e => { prefs.maxRounds = Number(e.target.value); savePrefs(); });
+      document.getElementById('sel-bet')?.addEventListener('change', e => { prefs.bet = Number(e.target.value); savePrefs(); });
+      document.querySelectorAll('[data-avatar]').forEach(b => b.addEventListener('click', () => { prefs.avatar = b.dataset.avatar; savePrefs(); render(); }));
+      document.querySelectorAll('[data-table-theme]').forEach(b => b.addEventListener('click', () => { prefs.tableTheme = b.dataset.tableTheme; savePrefs(); render(); }));
+      document.querySelectorAll('[data-tile-theme]').forEach(b => b.addEventListener('click', () => { prefs.tileTheme = b.dataset.tileTheme; savePrefs(); render(); }));
+      document.getElementById('btn-toggle-sound')?.addEventListener('click', () => { prefs.sound = !prefs.sound; savePrefs(); render(); });
+      document.getElementById('btn-start-match')?.addEventListener('click', () => { sfx.click(); startNewMatch(); });
+    }
+
+    function renderTable() {
+      const oc = state.okeyColor, on = state.okeyNumber, me = state.players[0];
+      const isMyTurn = state.currentSeat === 0 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD');
+      const prevDiscard = state.players[3].discards.slice(-1)[0] || null;
+      const myLastDiscard = me.discards.slice(-1)[0] || null;
+      const secs = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
+      const stagedSet = new Set(stagedGroups.flat());
+      const selPrev = validateMeld(selectedIds.map(id => me.hand.find(t => t.id === id)).filter(Boolean), oc, on);
+      let stagedPts = 0, stagedPairs = 0;
+      const stagedDetails = stagedGroups.map(ids => {
+        const ts = ids.map(id => me.hand.find(t => t.id === id)).filter(Boolean), v = validateMeld(ts, oc, on);
+        if (v.valid && v.type === 'PAIR') stagedPairs++;
+        if (v.valid && (v.type === 'RUN' || v.type === 'GROUP')) stagedPts += v.points;
+        return { ts, v };
+      });
+      const split = Math.max(11, Math.ceil(me.hand.length / 2));
+
+      return `<div class="table-root felt-${prefs.tableTheme}">
+        <header class="table-bar">
+          <div style="display:flex;gap:10px;align-items:center;font-size:13px">
+            <strong style="color:#f2c36b">Okeyplus 101</strong>
+            <span style="opacity:.8">El ${state.round}/${state.maxRounds} • Bahis: ${state.bet} Çip</span>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button id="btn-table-settings" class="btn btn-sm">🎨 Tema</button>
+            <button id="btn-leave-match" class="btn btn-sm btn-red">Lobiye Dön</button>
+          </div>
+        </header>
+
+        <section class="opponents">
+          ${[1, 2, 3].map(s => {
+            const p = state.players[s], act = state.currentSeat === s && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD'), ld = p.discards.slice(-1)[0];
+            return `<div class="opp-card ${act ? 'active' : ''}">
+              <div class="opp-left">
+                <div class="opp-ava">${p.avatar}</div>
+                <div style="min-width:0">
+                  <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.name} 🤖</div>
+                  <div style="font-size:11.5px;color:rgba(255,245,230,.75)">${p.hand.length} taş • Skor: <strong>${p.totalScore}</strong>${p.opened ? ` <span style="color:#3ad68f;font-weight:700">• ${p.openedByPairs ? 'Çift' : p.openPoints + 'p'}</span>` : ''}</div>
+                </div>
+              </div>
+              <div>${ld ? tileHtml(ld, oc, on, { sm: true }) : ''}</div>
+            </div>`;
+          }).join('')}
+        </section>
+
+        <section class="arena">
+          <div class="piles-box">
+            <div class="piles-row">
+              <div class="pile-col">
+                <span>Ortadan Çek</span>
+                <button id="btn-deck-stack" class="deck-btn ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" ${isMyTurn && state.phase === 'DRAW' ? '' : 'disabled'}>
+                  <span style="font-size:17px">${state.deck.length}</span><span style="font-size:10px;opacity:.85">TAŞ</span>
+                </button>
+              </div>
+              <div class="pile-col"><span>Gösterge</span>${tileHtml(state.indicator, oc, on)}</div>
+            </div>
+            <div class="okey-banner">★ OKEY: ${COLOR_TR[oc]} ${on}</div>
+            <div class="piles-row" style="border-top:1px solid rgba(255,240,214,.12);padding-top:8px">
+              <div class="pile-col">
+                <span>Yan Taş</span>
+                ${prevDiscard ? `<button id="btn-take-side" class="side-btn ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" ${isMyTurn && state.phase === 'DRAW' ? '' : 'disabled'}>${tileHtml(prevDiscard, oc, on)}</button>` : `<span style="opacity:.45;padding:18px 0">Boş</span>`}
+              </div>
+              <div class="pile-col">
+                <span>Son Attığın</span>
+                ${myLastDiscard ? tileHtml(myLastDiscard, oc, on) : `<span style="opacity:.45;padding:18px 0">—</span>`}
+              </div>
+            </div>
+          </div>
+
+          <div class="melds-box">
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:rgba(255,245,230,.8)">
+              <strong>Masadaki Açık Perler (${state.tableMelds.length})</strong>
+              <span>${state.log.slice(-1)[0] || ''}</span>
+            </div>
+            ${!state.tableMelds.length
+              ? `<div style="padding:46px 12px;text-align:center;font-size:13px;opacity:.55">Henüz kimse el açmadı. 101 puanlık per veya 5 çift oluşturarak elini açabilirsin.</div>`
+              : `<div class="melds-wrap">${state.tableMelds.map(m => {
+                  const clickable = isMyTurn && state.phase === 'PLAY_OR_DISCARD' && me.opened && selectedIds.length === 1;
+                  return `<div data-meld-id="${m.id}" class="meld-pill ${clickable ? 'clickable' : ''}">${m.tiles.map(t => tileHtml(t, oc, on, { sm: true })).join('')}<span class="meld-pts">${m.type === 'PAIR' ? 'Çift' : m.points}</span></div>`;
+                }).join('')}</div>`}
+          </div>
+        </section>
+
+        <section class="dock">
+          <div class="action-bar">
+            <div class="act-group">
+              <span class="turn-pill ${isMyTurn ? 'mine' : ''}">⏱ <span id="turn-timer-sec">${secs}s</span> • ${isMyTurn ? (state.phase === 'DRAW' ? 'Sıra Sende: Taş Çek' : 'Sıra Sende: Oyna / Taş At') : 'Sıra: ' + state.players[state.currentSeat].name}</span>
+              <span style="font-size:12px;opacity:.85">Skorun: <strong>${me.totalScore}</strong> (${me.opened ? 'Açık' : 'Kapalı'})</span>
+            </div>
+            <div class="act-group">
+              ${isMyTurn && state.phase === 'DRAW' ? `<button id="act-draw-deck" class="btn btn-sm btn-gold">Ortadan Çek</button>${prevDiscard ? `<button id="act-draw-side" class="btn btn-sm btn-green">Yan Taşı Al</button>` : ''}` : ''}
+              ${isMyTurn && state.phase === 'PLAY_OR_DISCARD' ? `
+                ${state.mustOpen ? `<button id="act-return-side" class="btn btn-sm">↩ Yan Taşı Geri Koy</button>` : ''}
+                <button id="act-stage" class="btn btn-sm" ${selectedIds.length < 2 ? 'disabled' : ''}>+ Per Ekle ${selPrev.valid ? `(${selPrev.type === 'PAIR' ? 'Çift' : selPrev.points + 'p'})` : ''}</button>
+                <button id="act-open-101" class="btn btn-sm btn-green" ${(stagedGroups.length === 0 && selectedIds.length < 3) ? 'disabled' : ''}>${me.opened ? 'Per İndir' : `101 Aç (${stagedPts})`}</button>
+                ${(!me.opened || me.openedByPairs) ? `<button id="act-open-pairs" class="btn btn-sm" ${(stagedGroups.length === 0 && selectedIds.length !== 2) ? 'disabled' : ''}>Çift Aç (${stagedPairs})</button>` : ''}
+                ${me.opened ? `<button id="act-swap-okey" class="btn btn-sm ${swapOkeyMode ? 'btn-gold' : ''}">★ Okey Al</button>` : ''}
+                <button id="act-discard" class="btn btn-sm btn-gold" ${(selectedIds.length !== 1 || state.mustOpen) ? 'disabled' : ''}>Taş At</button>
+              ` : ''}
+              <button id="sort-runs" class="btn btn-sm">Seri Diz</button>
+              <button id="sort-groups" class="btn btn-sm">Grup Diz</button>
+              <button id="sort-pairs" class="btn btn-sm">Çift Diz</button>
+            </div>
+          </div>
+
+          ${stagedGroups.length ? `<div class="staged-bar">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <strong style="color:#f6cb78">Hazır Perler: ${stagedPts} puan | ${stagedPairs} çift</strong>
+              ${stagedDetails.map((d, i) => `<span style="padding:3px 7px;border-radius:7px;background:rgba(0,0,0,.38)">${d.ts.map(t => t.fakeJoker ? '★' : t.number).join('-')} <strong style="color:#3ad68f">(${d.v.type === 'PAIR' ? 'Çift' : d.v.points + 'p'})</strong> <button data-unstage="${i}" style="background:none;border:none;color:#f26a75;font-weight:800;cursor:pointer">×</button></span>`).join('')}
+            </div>
+            <button id="act-clear-staged" class="btn btn-sm">Temizle</button>
+          </div>` : ''}
+
+          <div class="wooden-rack">
+            <div class="rack-row">${me.hand.slice(0, split).map(t => tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id) })).join('')}</div>
+            <div class="rack-row">${me.hand.slice(split).map(t => tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id) })).join('')}</div>
+          </div>
+        </section>
+
+        ${toastMsg ? `<div class="toast ${toastMsg.tone === 'err' ? 'err' : ''}">${toastMsg.msg}</div>` : ''}
+
+        ${settingsOpen ? `<div class="modal-bg"><div class="modal-box" style="max-width:360px;display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center"><strong>Masa &amp; Taş Teması</strong><button id="close-settings" class="btn btn-sm">Kapat</button></div>
+          <div class="seg-row">${[['emerald','Zümrüt'],['walnut','Ceviz'],['midnight','Lacivert']].map(([id,l]) => `<button data-table-theme="${id}" class="seg-btn ${prefs.tableTheme === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+          <div class="seg-row">${[['ivory','Fildişi'],['wood','Ahşap'],['obsidian','Obsidyen']].map(([id,l]) => `<button data-tile-theme="${id}" class="seg-btn ${prefs.tileTheme === id ? 'active' : ''}">${l}</button>`).join('')}</div>
+          <button id="btn-sound-in-game" class="btn btn-sm">${prefs.sound ? '🔊 Ses Açık' : '🔇 Ses Kapalı'}</button>
+        </div></div>` : ''}
+
+        ${(state.phase === 'ROUND_OVER' || state.phase === 'GAME_OVER') && state.lastSummary ? `<div class="modal-bg"><div class="modal-box">
+          <h2 style="margin:0 0 10px;color:#f2c36b;font-size:18px">${state.phase === 'GAME_OVER' ? '🏆 Oyun Bitti — Final Puan Tablosu' : `El ${state.lastSummary.round}/${state.maxRounds} Sonucu`}</h2>
+          <div style="padding:9px 12px;border-radius:9px;background:rgba(242,195,107,.14);border:1px solid rgba(242,195,107,.3);font-size:13px"><strong>${state.lastSummary.winnerName}</strong> bu eli kazandı! (${state.lastSummary.finishType})</div>
+          <table class="score-tbl">
+            <thead><tr><th>Oyuncu</th><th>Not</th><th>Bu El</th><th>Toplam</th></tr></thead>
+            <tbody>${[...state.lastSummary.scores].sort((a,b) => a.total - b.total).map(s => `<tr><td><strong>${s.avatar} ${s.name}</strong></td><td style="color:#c7bdb0;font-size:12px">${s.note}</td><td style="font-weight:700;color:${s.pen < 0 ? '#3ad68f' : '#f26a75'}">${s.pen > 0 ? '+' + s.pen : s.pen}</td><td><strong>${s.total}</strong></td></tr>`).join('')}</tbody>
+          </table>
+          <div style="display:flex;gap:8px">
+            ${state.phase === 'ROUND_OVER' ? `<button id="btn-next-round" class="btn btn-gold" style="flex:1">Sonraki Ele Geç</button>` : ''}
+            <button id="btn-score-lobby" class="btn" style="flex:1">Lobiye Dön</button>
+          </div>
+        </div></div>` : ''}
+      </div>`;
+    }
+
+    function bindTableEvents() {
+      const oc = state.okeyColor, on = state.okeyNumber, me = state.players[0];
+      document.getElementById('btn-leave-match')?.addEventListener('click', () => { clearTimeout(botTimer); clearInterval(countdownTimer); screen = 'LOBBY'; render(); });
+      document.getElementById('btn-score-lobby')?.addEventListener('click', () => { clearTimeout(botTimer); clearInterval(countdownTimer); screen = 'LOBBY'; render(); });
+      document.getElementById('btn-next-round')?.addEventListener('click', () => startRound());
+      document.getElementById('btn-table-settings')?.addEventListener('click', () => { settingsOpen = true; render(); });
+      document.getElementById('close-settings')?.addEventListener('click', () => { settingsOpen = false; render(); });
+      document.getElementById('btn-sound-in-game')?.addEventListener('click', () => { prefs.sound = !prefs.sound; savePrefs(); render(); });
+      document.querySelectorAll('[data-table-theme]').forEach(b => b.addEventListener('click', () => { prefs.tableTheme = b.dataset.tableTheme; savePrefs(); render(); }));
+      document.querySelectorAll('[data-tile-theme]').forEach(b => b.addEventListener('click', () => { prefs.tileTheme = b.dataset.tileTheme; savePrefs(); render(); }));
+
+      document.getElementById('btn-deck-stack')?.addEventListener('click', () => doDrawDeck(0));
+      document.getElementById('act-draw-deck')?.addEventListener('click', () => doDrawDeck(0));
+      document.getElementById('btn-take-side')?.addEventListener('click', () => doDrawDiscard(0));
+      document.getElementById('act-draw-side')?.addEventListener('click', () => doDrawDiscard(0));
+      document.getElementById('act-return-side')?.addEventListener('click', () => doReturnDiscard());
+
+      document.getElementById('act-stage')?.addEventListener('click', () => {
+        const ts = selectedIds.map(id => me.hand.find(t => t.id === id)).filter(Boolean);
+        if (!validateMeld(ts, oc, on).valid) { sfx.err(); return notify('Seçili taşlar geçerli Seri, Grup veya Çift oluşturmuyor.', 'err'); }
+        sfx.click(); stagedGroups.push([...selectedIds]); selectedIds = []; render();
+      });
+      document.getElementById('act-open-101')?.addEventListener('click', () => doOpenMelds(0, stagedGroups.length ? stagedGroups : [selectedIds]));
+      document.getElementById('act-open-pairs')?.addEventListener('click', () => doOpenPairs(0, stagedGroups.length ? stagedGroups : [selectedIds]));
+      document.getElementById('act-swap-okey')?.addEventListener('click', () => { swapOkeyMode = !swapOkeyMode; render(); });
+      document.getElementById('act-discard')?.addEventListener('click', () => { if (selectedIds.length === 1) doDiscard(0, selectedIds[0]); });
+      document.getElementById('act-clear-staged')?.addEventListener('click', () => { stagedGroups = []; render(); });
+      document.querySelectorAll('[data-unstage]').forEach(b => b.addEventListener('click', () => { stagedGroups.splice(Number(b.dataset.unstage), 1); render(); }));
+
+      document.getElementById('sort-runs')?.addEventListener('click', () => { sfx.click(); me.hand.sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on))); render(); });
+      document.getElementById('sort-groups')?.addEventListener('click', () => { sfx.click(); me.hand.sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (effNum(b, on) - effNum(a, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)])); render(); });
+      document.getElementById('sort-pairs')?.addEventListener('click', () => {
+        sfx.click(); const cnt = new Map();
+        me.hand.forEach(t => { if (!isOkey(t, oc, on)) { const k = effColor(t, oc) + '-' + effNum(t, on); cnt.set(k, (cnt.get(k) || 0) + 1); } });
+        me.hand.sort((a, b) => {
+          const ao = isOkey(a, oc, on) ? 1 : 0, bo = isOkey(b, oc, on) ? 1 : 0; if (ao !== bo) return bo - ao;
+          const ka = effColor(a, oc) + '-' + effNum(a, on), kb = effColor(b, oc) + '-' + effNum(b, on);
+          const ca = (cnt.get(ka) || 0) >= 2 ? 1 : 0, cb = (cnt.get(kb) || 0) >= 2 ? 1 : 0;
+          return ca !== cb ? cb - ca : ka.localeCompare(kb);
+        }); render();
+      });
+
+      document.querySelectorAll('[data-meld-id]').forEach(el => el.addEventListener('click', () => {
+        if (state.currentSeat === 0 && state.phase === 'PLAY_OR_DISCARD' && me.opened && selectedIds.length === 1) doLayOffOrSwap(0, selectedIds[0], el.dataset.meldId);
+      }));
+
+      const stagedSet = new Set(stagedGroups.flat());
+      document.querySelectorAll('[data-tile-id]').forEach(el => {
+        const id = Number(el.dataset.tileId);
+        el.addEventListener('click', () => { if (stagedSet.has(id)) return; sfx.click(); selectedIds = selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id]; render(); });
+        el.addEventListener('dragstart', () => { dragTileId = id; });
+        el.addEventListener('dragover', e => e.preventDefault());
+        el.addEventListener('drop', () => {
+          if (dragTileId === null || dragTileId === id) return;
+          const fi = me.hand.findIndex(t => t.id === dragTileId), ti = me.hand.findIndex(t => t.id === id);
+          if (fi !== -1 && ti !== -1) { const [m] = me.hand.splice(fi, 1); me.hand.splice(ti, 0, m); sfx.click(); render(); }
+          dragTileId = null;
+        });
+      });
+    }
+
+    render();
+  })();
+  </script>
+</body>
+</html>
