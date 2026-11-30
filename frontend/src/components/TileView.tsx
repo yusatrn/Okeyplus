@@ -10,11 +10,10 @@ interface TileViewProps {
   selected?: boolean;
   staged?: boolean;
   justDrawn?: boolean;
-  draggable?: boolean;
+  dragging?: boolean;
+  interactive?: boolean;
   onClick?: () => void;
-  onDragStart?: (e: React.DragEvent) => void;
-  onDragOver?: (e: React.DragEvent) => void;
-  onDrop?: (e: React.DragEvent) => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
 }
 
 export const TileView: React.FC<TileViewProps> = ({
@@ -25,11 +24,10 @@ export const TileView: React.FC<TileViewProps> = ({
   selected = false,
   staged = false,
   justDrawn = false,
-  draggable = false,
+  dragging = false,
+  interactive = false,
   onClick,
-  onDragStart,
-  onDragOver,
-  onDrop,
+  onPointerDown,
 }) => {
   const okey = isOkeyTile(tile, okeyColor, okeyNumber);
   const colorClass = tile.fakeJoker ? 'tile-color-FAKE' : `tile-color-${tile.color ?? 'BLACK'}`;
@@ -42,15 +40,15 @@ export const TileView: React.FC<TileViewProps> = ({
         selected ? 'selected' : '',
         staged ? 'staged' : '',
         justDrawn ? 'just-drawn' : '',
+        dragging ? 'is-dragging' : '',
         okey ? 'is-okey' : '',
       ]
         .filter(Boolean)
         .join(' ')}
-      draggable={draggable}
+      style={interactive ? { touchAction: 'none' } : undefined}
       onClick={onClick}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+      onPointerDown={onPointerDown}
+      onDragStart={(e) => e.preventDefault()}
       title={
         tile.fakeJoker
           ? `Sahte Okey (${okeyNumber})`

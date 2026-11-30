@@ -80,7 +80,7 @@ public class OkeyGameEngine {
         state.setOkeyNumber((indicator.getNumber() % 13) + 1);
 
         int starterSeat = (state.getRoundNumber() == 1)
-                ? 0
+                ? rng.nextInt(4)
                 : state.getNextSeat(state.getDealerSeat());
         state.setDealerSeat(starterSeat);
         state.setCurrentSeat(starterSeat);

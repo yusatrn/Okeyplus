@@ -45,12 +45,14 @@ class OkeyplusIntegrationTest {
         userService.addFriend("TestOyuncu", "Arkadas1");
         assertEquals(1, userService.getFriends("TestOyuncu").size());
 
-        // Quick play room starts immediately with 1 human (22 tiles) + 3 bots (21 tiles each)
+        // Quick play room starts immediately with random starter (22 tiles) and 3 others (21 tiles each)
         PlayerGameView view = roomService.createQuickPlayRoom("TestOyuncu", "lion", BotDifficulty.HARD, 500, 3);
         assertNotNull(view.roomCode());
         assertEquals(TurnPhase.PLAY_OR_DISCARD, view.phase());
-        assertEquals(22, view.myHand().size());
         assertEquals(4, view.players().size());
-        assertEquals(21, view.players().get(1).tileCount());
+        assertEquals(view.currentSeat() == 0 ? 22 : 21, view.myHand().size());
+        for (int s = 0; s < 4; s++) {
+            assertEquals(s == view.currentSeat() ? 22 : 21, view.players().get(s).tileCount());
+        }
     }
 }

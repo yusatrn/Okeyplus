@@ -44,6 +44,22 @@ interface GameTableViewProps {
   onRefreshUser: () => void;
 }
 
+interface PointerDragState {
+  slotIdx: number;
+  tile: Tile;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  active: boolean;
+}
+
+type DropHover =
+  | { kind: 'slot'; slotIdx: number }
+  | { kind: 'discard' }
+  | { kind: 'meld'; meldId: string }
+  | null;
+
 const QUICK_MESSAGES = ['İyi oyunlar!', 'Tebrikler!', 'Güzel hamle!', 'Hızlı oynayalım', 'Eyvah 202!'];
 
 function colorTr(c: string): string {
@@ -74,9 +90,12 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [stagedGroups, setStagedGroups] = useState<number[][]>([]);
   const [swapOkeyMode, setSwapOkeyMode] = useState(false);
-  const [dragSlotIdx, setDragSlotIdx] = useState<number | null>(null);
-  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
-  const [discardDropActive, setDiscardDropActive] = useState(false);
+
+  // Smooth mouse + touch pointer drag state
+  const [drag, setDrag] = useState<PointerDragState | null>(null);
+  const [dropHover, setDropHover] = useState<DropHover>(null);
+  const dragRef = useRef<PointerDragState | null>(null);
+  const dropHoverRef = useRef<DropHover>(null);
 
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -123,7 +142,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     };
   }, [initialState.roomCode, user.username, user.avatar]);
 
-  // Synchronize 32-slot rack with server hand (re-layout cleanly on new round)
+  // Synchronize 32-slot rack with server hand
   useEffect(() => {
     const handIds = new Set(game.myHand.map((t) => t.id));
     if (game.roundNumber !== prevRoundRef.current) {
@@ -174,6 +193,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const leftP = game.players[(mySeat + 3) % 4];
 
   const isMyTurn = game.currentSeat === mySeat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD');
+  const canDiscardNow = isMyTurn && game.phase === 'PLAY_OR_DISCARD' && !game.mustOpenBecauseTookDiscard;
+
   const selectedTiles = selectedIds.map((id) => tileById.get(id)).filter((t): t is Tile => Boolean(t));
   const selectedPreview = useMemo(
     () => previewMeldPoints(selectedTiles, game.okeyColor, game.okeyNumber),
@@ -198,6 +219,135 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   const sendAction = (payload: Record<string, unknown>) => socketRef.current?.send(payload);
 
+  const discardTileById = (tileId: number) => {
+    if (!isMyTurn) {
+      sound.playError();
+      onNotify(`Sıra henüz sende değil (${game.players[game.currentSeat]?.username ?? ''} oynuyor).`, 'error');
+      return;
+    }
+    if (game.phase !== 'PLAY_OR_DISCARD') {
+      sound.playError();
+      onNotify('Taş atmadan önce ortadan veya soldan taş çekmelisin!', 'error');
+      return;
+    }
+    if (game.mustOpenBecauseTookDiscard) {
+      sound.playError();
+      onNotify('Yan taş aldığın için önce elini açmalı veya Geri Koy’a basmalısın.', 'error');
+      return;
+    }
+    sound.playDiscard();
+    setLastDrawnTileId(null);
+    sendAction({ type: 'DISCARD', tileId });
+    setSelectedIds([]);
+  };
+
+  const toggleSelect = (id: number) => {
+    if (stagedIdSet.has(id)) return;
+    sound.playTileClick();
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  // Global Pointer Events listeners for buttery-smooth drag-and-drop on BOTH desktop & touch!
+  useEffect(() => {
+    const detectHover = (x: number, y: number): DropHover => {
+      const els = document.elementsFromPoint(x, y);
+      for (const el of els) {
+        const htmlEl = el as HTMLElement;
+        if (htmlEl.dataset?.discardZone === 'true') {
+          return { kind: 'discard' };
+        }
+        if (htmlEl.dataset?.meldId) {
+          return { kind: 'meld', meldId: htmlEl.dataset.meldId };
+        }
+        if (htmlEl.dataset?.slotIdx !== undefined) {
+          return { kind: 'slot', slotIdx: Number(htmlEl.dataset.slotIdx) };
+        }
+      }
+      return null;
+    };
+
+    const handleMove = (e: PointerEvent) => {
+      const cur = dragRef.current;
+      if (!cur) return;
+      const dist = Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY);
+      const active = cur.active || dist >= 6;
+      const updated: PointerDragState = { ...cur, x: e.clientX, y: e.clientY, active };
+      dragRef.current = updated;
+      setDrag(updated);
+
+      if (active) {
+        const hover = detectHover(e.clientX, e.clientY);
+        dropHoverRef.current = hover;
+        setDropHover(hover);
+      }
+    };
+
+    const handleUp = () => {
+      const cur = dragRef.current;
+      if (!cur) return;
+      const hover = dropHoverRef.current;
+      dragRef.current = null;
+      dropHoverRef.current = null;
+      setDrag(null);
+      setDropHover(null);
+
+      if (!cur.active) {
+        // Short click/tap -> toggle selection
+        toggleSelect(cur.tile.id);
+        return;
+      }
+
+      if (hover?.kind === 'discard') {
+        discardTileById(cur.tile.id);
+      } else if (hover?.kind === 'meld') {
+        if (isMyTurn && game.phase === 'PLAY_OR_DISCARD' && me?.opened) {
+          sound.playTileClick();
+          sendAction({ type: swapOkeyMode ? 'SWAP_OKEY' : 'LAY_OFF', tileId: cur.tile.id, meldId: hover.meldId });
+          setSwapOkeyMode(false);
+          setSelectedIds([]);
+        } else {
+          sound.playError();
+          onNotify('Masadaki pere taş işlemek için önce elini açmalısın.', 'error');
+        }
+      } else if (hover?.kind === 'slot' && hover.slotIdx !== cur.slotIdx) {
+        setRackSlots((prev) => {
+          const next = [...prev];
+          const tmp = next[hover.slotIdx];
+          next[hover.slotIdx] = next[cur.slotIdx];
+          next[cur.slotIdx] = tmp;
+          return next;
+        });
+        sound.playTileClick();
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [isMyTurn, game.phase, game.mustOpenBecauseTookDiscard, game.currentSeat, me?.opened, swapOkeyMode, stagedIdSet]);
+
+  const handleTilePointerDown = (slotIdx: number, tile: Tile, e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (stagedIdSet.has(tile.id)) return;
+    e.preventDefault();
+    const initial: PointerDragState = {
+      slotIdx,
+      tile,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      active: false,
+    };
+    dragRef.current = initial;
+    setDrag(initial);
+  };
+
   const handleDrawDeck = () => {
     if (!isMyTurn) {
       sound.playError();
@@ -206,7 +356,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     }
     if (game.phase !== 'DRAW') {
       sound.playError();
-      onNotify('Elinde zaten fazla taş var — önce 1 taş seçip Taş At veya el aç!', 'error');
+      onNotify('Elinde zaten fazla taş var — önce 1 taş seçip Taş At veya sağ alta sürükle!', 'error');
       return;
     }
     sound.playTileClick();
@@ -226,26 +376,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     }
     sound.playTileClick();
     sendAction({ type: 'DRAW_DISCARD' });
-  };
-
-  const toggleSelect = (id: number) => {
-    if (stagedIdSet.has(id)) return;
-    sound.playTileClick();
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
-
-  const handleDropOnSlot = (targetIdx: number) => {
-    setDragOverSlot(null);
-    if (dragSlotIdx === null || dragSlotIdx === targetIdx) return;
-    setRackSlots((prev) => {
-      const next = [...prev];
-      const tmp = next[targetIdx];
-      next[targetIdx] = next[dragSlotIdx];
-      next[dragSlotIdx] = tmp;
-      return next;
-    });
-    setDragSlotIdx(null);
-    sound.playTileClick();
   };
 
   const handleSort = (mode: 'runs' | 'groups' | 'pairs') => {
@@ -289,13 +419,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setSelectedIds([]);
   };
 
-  const discardTileById = (tileId: number) => {
-    sound.playDiscard();
-    setLastDrawnTileId(null);
-    sendAction({ type: 'DISCARD', tileId });
-    setSelectedIds([]);
-  };
-
   const handleDiscardSelected = () => {
     if (selectedIds.length !== 1) return;
     discardTileById(selectedIds[0]);
@@ -327,19 +450,14 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         const slotIdx = start + offset;
         const tid = rackSlots[slotIdx];
         const tile = tid !== null ? tileById.get(tid) : undefined;
+        const isHovered = dropHover?.kind === 'slot' && dropHover.slotIdx === slotIdx;
+        const isBeingDragged = Boolean(drag?.active && drag.slotIdx === slotIdx);
+
         return (
           <div
             key={slotIdx}
-            className={`rack-slot ${dragOverSlot === slotIdx ? 'drag-over' : ''}`}
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (dragOverSlot !== slotIdx) setDragOverSlot(slotIdx);
-            }}
-            onDragLeave={() => setDragOverSlot((cur) => (cur === slotIdx ? null : cur))}
-            onDrop={(e) => {
-              e.preventDefault();
-              handleDropOnSlot(slotIdx);
-            }}
+            data-slot-idx={slotIdx}
+            className={`rack-slot ${isHovered ? 'drag-over' : ''}`}
           >
             {tile && (
               <TileView
@@ -349,9 +467,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 selected={selectedIds.includes(tile.id)}
                 staged={stagedIdSet.has(tile.id)}
                 justDrawn={tile.id === lastDrawnTileId}
-                draggable
-                onClick={() => toggleSelect(tile.id)}
-                onDragStart={() => setDragSlotIdx(slotIdx)}
+                dragging={isBeingDragged}
+                interactive
+                onPointerDown={(e) => handleTilePointerDown(slotIdx, tile, e)}
               />
             )}
           </div>
@@ -359,6 +477,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       })}
     </div>
   );
+
+  const isDraggingActive = Boolean(drag?.active);
+  const isHoveringDiscard = dropHover?.kind === 'discard';
 
   return (
     <div className="table-shell">
@@ -438,8 +559,14 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           <div className="navy-grid navy-grid-main">
             {runGroupMelds.map((meld) => {
               const canClick = isMyTurn && game.phase === 'PLAY_OR_DISCARD' && Boolean(me?.opened) && selectedIds.length === 1;
+              const isDropHover = dropHover?.kind === 'meld' && dropHover.meldId === meld.id;
               return (
-                <div key={meld.id} className={`meld-group ${canClick ? 'clickable-layoff' : ''}`} onClick={() => canClick && handleTableMeldClick(meld.id)}>
+                <div
+                  key={meld.id}
+                  data-meld-id={meld.id}
+                  className={`meld-group ${canClick || isDropHover ? 'clickable-layoff' : ''}`}
+                  onClick={() => canClick && handleTableMeldClick(meld.id)}
+                >
                   {meld.tiles.map((t) => <TileView key={t.id} tile={t} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />)}
                   <span className="meld-pts-badge">{meld.pointValue}</span>
                 </div>
@@ -493,29 +620,36 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           )}
           <div
             id="my-discard-drop"
-            className={`discard-corner ${discardDropActive ? 'discard-drop-active' : ''}`}
-            style={{ padding: 3, minWidth: 34, minHeight: 46 }}
-            title="Taş atmak için buraya sürükle veya Taş At butonuna bas"
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDiscardDropActive(true);
-            }}
-            onDragLeave={() => setDiscardDropActive(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDiscardDropActive(false);
-              if (dragSlotIdx !== null && rackSlots[dragSlotIdx] !== null) {
-                const tid = rackSlots[dragSlotIdx]!;
-                setDragSlotIdx(null);
-                discardTileById(tid);
-              }
-            }}
+            data-discard-zone="true"
+            className={`discard-corner discard-drop-zone ${isDraggingActive && canDiscardNow ? 'ready' : ''} ${isHoveringDiscard ? 'hover' : ''}`}
+            title="Taş atmak için buraya sürükleyip bırakın"
           >
             {me?.lastDiscard && <TileView tile={me.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />}
             <span className="arrow-badge">&lt;</span>
           </div>
         </aside>
       </main>
+
+      {/* LARGE GLOWING DROP ZONE WHEN DRAGGING A TILE TO DISCARD */}
+      {isDraggingActive && canDiscardNow && (
+        <div
+          data-discard-zone="true"
+          className={`discard-banner-drop ${isHoveringDiscard ? 'hover' : ''}`}
+        >
+          <ArrowUpFromLine size={18} /> TAŞ AT (BURAYA BIRAK)
+        </div>
+      )}
+
+      {/* FLOATING PHYSICAL GHOST TILE FOLLOWING MOUSE / FINGER */}
+      {drag?.active && (
+        <div className="drag-ghost-tile" style={{ left: drag.x, top: drag.y }}>
+          <TileView
+            tile={drag.tile}
+            okeyColor={game.okeyColor}
+            okeyNumber={game.okeyNumber}
+          />
+        </div>
+      )}
 
       {/* BOTTOM DOCK */}
       <footer className="player-dock">
@@ -535,7 +669,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               {isMyTurn
                 ? game.phase === 'DRAW'
                   ? '✨ Sıra Sende: Ortadan veya Soldan Taş Çek!'
-                  : '👉 Sıra Sende: Per Aç veya 1 Taş At'
+                  : '👉 Sıra Sende: Taşı Sürükleyip At veya Per Aç'
                 : `⏳ Sıra: ${game.players[game.currentSeat]?.username ?? ''}`}
             </span>
           </div>

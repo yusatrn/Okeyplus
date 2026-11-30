@@ -38,7 +38,8 @@ class TileDeckAndDealingTest {
         engine.startRound(state, new Random(42));
 
         assertEquals(TurnPhase.PLAY_OR_DISCARD, state.getPhase());
-        assertEquals(0, state.getCurrentSeat());
+        int starter = state.getCurrentSeat();
+        assertTrue(starter >= 0 && starter < 4);
         assertNotNull(state.getIndicatorTile());
         assertFalse(state.getIndicatorTile().isFakeJoker());
 
@@ -46,10 +47,9 @@ class TileDeckAndDealingTest {
         assertEquals(state.getIndicatorTile().getColor(), state.getOkeyColor());
         assertEquals(expectedOkeyNum, state.getOkeyNumber());
 
-        assertEquals(22, state.getPlayer(0).getHand().size());
-        assertEquals(21, state.getPlayer(1).getHand().size());
-        assertEquals(21, state.getPlayer(2).getHand().size());
-        assertEquals(21, state.getPlayer(3).getHand().size());
+        for (int s = 0; s < 4; s++) {
+            assertEquals(s == starter ? 22 : 21, state.getPlayer(s).getHand().size());
+        }
         assertEquals(20, state.getDeck().size()); // 106 - 1 indicator - 85 dealt = 20
 
         // Verify zero duplicate tiles across indicator + all hands + deck
