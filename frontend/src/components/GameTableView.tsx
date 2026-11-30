@@ -24,6 +24,7 @@ import { sound } from '../services/sound';
 import type { ChatMessage, PlayerGameView, Tile, UserAccount } from '../types/game';
 import { getAvatarEmoji } from '../types/game';
 import {
+  analyzeHandForOpening,
   layoutRackByGroups,
   layoutRackByPairs,
   layoutRackByRuns,
@@ -214,6 +215,14 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     return { totalPoints, pairCount, details };
   }, [stagedGroups, tileById, game.okeyColor, game.okeyNumber]);
 
+  const handAnalysis = useMemo(
+    () => analyzeHandForOpening(rackSlots, game.myHand, game.okeyColor, game.okeyNumber),
+    [rackSlots, game.myHand, game.okeyColor, game.okeyNumber]
+  );
+
+  const liveOpenPoints = stagedGroups.length > 0 ? stagedSummary.totalPoints : handAnalysis.meldPoints;
+  const livePairCount = stagedGroups.length > 0 ? stagedSummary.pairCount : handAnalysis.pairCount;
+
   const runGroupMelds = game.tableMelds.filter((m) => m.type !== 'PAIR');
   const pairMelds = game.tableMelds.filter((m) => m.type === 'PAIR');
 
@@ -402,8 +411,32 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   };
 
   const handleOpenMelds = () => {
-    const groups = stagedGroups.length > 0 ? stagedGroups : selectedIds.length >= 3 ? [selectedIds] : [];
-    if (!groups.length) return;
+    let groups: number[][] = [];
+    if (stagedGroups.length > 0) {
+      groups = stagedGroups;
+    } else if (
+      me?.opened &&
+      selectedIds.length >= 3 &&
+      selectedPreview.valid &&
+      (selectedPreview.type === 'RUN' || selectedPreview.type === 'GROUP')
+    ) {
+      groups = [selectedIds];
+    } else if (handAnalysis.meldGroups.length > 0) {
+      if (!me?.opened && handAnalysis.meldPoints < 101) {
+        sound.playError();
+        onNotify(
+          `El açmak için en az 101 puan gerekiyor (Elindeki geçerli per toplamı: ${handAnalysis.meldPoints} puan).`,
+          'error'
+        );
+        return;
+      }
+      groups = handAnalysis.meldGroups;
+    } else {
+      sound.playError();
+      onNotify('Elinde henüz geçerli bir Seri veya Grup per bulunmuyor.', 'error');
+      return;
+    }
+
     sound.playOpenHand();
     sendAction({ type: 'OPEN_MELDS', groups });
     setStagedGroups([]);
@@ -411,8 +444,32 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   };
 
   const handleOpenPairs = () => {
-    const groups = stagedGroups.length > 0 ? stagedGroups : selectedIds.length === 2 ? [selectedIds] : [];
-    if (!groups.length) return;
+    let groups: number[][] = [];
+    if (stagedGroups.length > 0) {
+      groups = stagedGroups;
+    } else if (
+      me?.openedByPairs &&
+      selectedIds.length === 2 &&
+      selectedPreview.valid &&
+      selectedPreview.type === 'PAIR'
+    ) {
+      groups = [selectedIds];
+    } else if (handAnalysis.pairGroups.length > 0) {
+      if (!me?.opened && handAnalysis.pairCount < 5) {
+        sound.playError();
+        onNotify(
+          `Çift açmak için en az 5 çift gerekiyor (Elindeki geçerli çift: ${handAnalysis.pairCount}).`,
+          'error'
+        );
+        return;
+      }
+      groups = handAnalysis.pairGroups;
+    } else {
+      sound.playError();
+      onNotify('Elinde henüz geçerli bir çift bulunmuyor.', 'error');
+      return;
+    }
+
     sound.playOpenHand();
     sendAction({ type: 'OPEN_PAIRS', groups });
     setStagedGroups([]);
@@ -679,6 +736,36 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               ★ OKEY: {colorTr(game.okeyColor)} {game.okeyNumber}
             </span>
 
+            <span
+              style={{
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                padding: '3px 8px',
+                borderRadius: 6,
+                background: liveOpenPoints >= 101 ? 'rgba(39,168,111,0.3)' : 'rgba(0,0,0,0.38)',
+                border: liveOpenPoints >= 101 ? '1px solid #63e34f' : '1px solid rgba(255,255,255,0.16)',
+                color: liveOpenPoints >= 101 ? '#8ff57f' : '#e6eef8',
+              }}
+              title="Elindeki geçerli Seri ve Grup perlerin toplam puanı"
+            >
+              El: {liveOpenPoints}/101
+            </span>
+
+            <span
+              style={{
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                padding: '3px 8px',
+                borderRadius: 6,
+                background: livePairCount >= 5 ? 'rgba(39,168,111,0.3)' : 'rgba(0,0,0,0.38)',
+                border: livePairCount >= 5 ? '1px solid #63e34f' : '1px solid rgba(255,255,255,0.16)',
+                color: livePairCount >= 5 ? '#8ff57f' : '#e6eef8',
+              }}
+              title="Elindeki geçerli çift sayısı"
+            >
+              Çift: {livePairCount}/5
+            </span>
+
             {isMyTurn && game.phase === 'DRAW' && (
               <>
                 <button id="btn-draw-deck" className="btn btn-sm btn-primary" onClick={handleDrawDeck}>
@@ -702,12 +789,20 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <button id="btn-stage-meld" className="btn btn-sm" disabled={selectedIds.length < 2} onClick={handleStageSelected}>
                   <Plus size={13} /> Per Ekle {selectedPreview.valid ? `(${selectedPreview.type === 'PAIR' ? 'Çift' : `${selectedPreview.points}p`})` : ''}
                 </button>
-                <button id="btn-open-101" className="btn btn-sm btn-emerald" disabled={stagedGroups.length === 0 && selectedIds.length < 3} onClick={handleOpenMelds}>
-                  <CheckCircle2 size={13} /> {me?.opened ? 'Per İndir' : `101 Aç (${stagedSummary.totalPoints})`}
+                <button
+                  id="btn-open-101"
+                  className={`btn btn-sm ${me?.opened || liveOpenPoints >= 101 ? 'btn-emerald' : ''}`}
+                  onClick={handleOpenMelds}
+                >
+                  <CheckCircle2 size={13} /> {me?.opened ? `Per İndir (${liveOpenPoints})` : `101 Aç (${liveOpenPoints})`}
                 </button>
                 {(!me?.opened || me?.openedByPairs) && (
-                  <button id="btn-open-pairs" className="btn btn-sm" disabled={stagedGroups.length === 0 && selectedIds.length !== 2} onClick={handleOpenPairs}>
-                    <Layers size={13} /> Çift Aç ({stagedSummary.pairCount})
+                  <button
+                    id="btn-open-pairs"
+                    className={`btn btn-sm ${livePairCount >= 5 ? 'btn-emerald' : ''}`}
+                    onClick={handleOpenPairs}
+                  >
+                    <Layers size={13} /> Çift Aç ({livePairCount})
                   </button>
                 )}
                 {me?.opened && (

@@ -464,3 +464,86 @@ export function syncRackSlots(prevSlots: (number | null)[], hand: Tile[]): { slo
 
   return { slots: next, newlyAddedId };
 }
+
+export interface HandOpeningAnalysis {
+  meldGroups: number[][];
+  meldPoints: number;
+  pairGroups: number[][];
+  pairCount: number;
+  rackMeldTileIds: Set<number>;
+}
+
+/**
+ * Analyzes both the player's arranged contiguous groups on the 2x16 wooden rack
+ * AND the best disjoint melds/pairs across their whole hand.
+ * Gives accurate live 101 point totals and enables 1-click opening!
+ */
+export function analyzeHandForOpening(
+  rackSlots: (number | null)[],
+  hand: Tile[],
+  oc: TileColor,
+  on: number
+): HandOpeningAnalysis {
+  const tileById = new Map<number, Tile>();
+  for (const t of hand) tileById.set(t.id, t);
+
+  // 1. Scan contiguous chunks on Row 0 and Row 1 separated by empty slots
+  const rackMelds: Tile[][] = [];
+  let rackMeldPoints = 0;
+  const rackPairs: Tile[][] = [];
+
+  for (let row = 0; row < 2; row++) {
+    let chunk: Tile[] = [];
+    const flushChunk = () => {
+      if (chunk.length >= 3) {
+        const res = previewMeldPoints(chunk, oc, on);
+        if (res.valid && (res.type === 'RUN' || res.type === 'GROUP')) {
+          rackMelds.push(res.ordered);
+          rackMeldPoints += res.points;
+        }
+      } else if (chunk.length === 2) {
+        const res = previewMeldPoints(chunk, oc, on);
+        if (res.valid && res.type === 'PAIR') {
+          rackPairs.push(res.ordered);
+        }
+      }
+      chunk = [];
+    };
+
+    for (let col = 0; col < RACK_COLS; col++) {
+      const tid = rackSlots[row * RACK_COLS + col];
+      const tile = tid !== null ? tileById.get(tid) : undefined;
+      if (tile) chunk.push(tile);
+      else flushChunk();
+    }
+    flushChunk();
+  }
+
+  // 2. Also find optimal disjoint melds & pairs across the entire hand
+  const autoMelds = findBestMeldsForRack(hand, oc, on);
+  let autoMeldPoints = 0;
+  for (const m of autoMelds) {
+    autoMeldPoints += previewMeldPoints(m, oc, on).points;
+  }
+  const autoPairs = findBestPairsForRack(hand, oc, on);
+
+  // Prefer player's arranged rack melds if they already reach >= 101 or match/beat auto
+  const chosenMelds = rackMeldPoints >= 101 || rackMeldPoints >= autoMeldPoints ? rackMelds : autoMelds;
+  const chosenMeldPoints = rackMeldPoints >= 101 || rackMeldPoints >= autoMeldPoints ? rackMeldPoints : autoMeldPoints;
+
+  const chosenPairs = rackPairs.length >= 5 || rackPairs.length >= autoPairs.length ? rackPairs : autoPairs;
+
+  const rackMeldTileIds = new Set<number>();
+  for (const m of chosenMelds) {
+    for (const t of m) rackMeldTileIds.add(t.id);
+  }
+
+  return {
+    meldGroups: chosenMelds.map((m) => m.map((t) => t.id)),
+    meldPoints: chosenMeldPoints,
+    pairGroups: chosenPairs.map((p) => p.map((t) => t.id)),
+    pairCount: chosenPairs.length,
+    rackMeldTileIds,
+  };
+}
+
