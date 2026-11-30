@@ -673,11 +673,13 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
           <div className="navy-grid navy-grid-pairs">
             <div className="pairs-header">ÇİFTLER ({pairMelds.length})</div>
-            {pairMelds.map((meld) => (
-              <div key={meld.id} className="meld-group" style={{ justifyContent: 'center' }}>
-                {meld.tiles.map((t) => <TileView key={t.id} tile={t} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />)}
-              </div>
-            ))}
+            <div className="pairs-grid">
+              {pairMelds.map((meld) => (
+                <div key={meld.id} className="meld-group pair-meld-group">
+                  {meld.tiles.map((t) => <TileView key={t.id} tile={t} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />)}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
