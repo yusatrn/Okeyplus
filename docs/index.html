@@ -1088,16 +1088,16 @@
 
     function renderTable() {
       const oc = state.okeyColor, on = state.okeyNumber;
-      const me = state.players[0];       // Bottom
-      const leftP = state.players[1];    // Left
-      const topP = state.players[2];     // Top
-      const rightP = state.players[3];   // Right (previous player before seat 0!)
+      const me = state.players[0];       // Bottom (Seat 0)
+      const rightP = state.players[1];   // Right  (Seat 1 — next turn after me: Bottom -> Right -> Top -> Left)
+      const topP = state.players[2];     // Top    (Seat 2)
+      const leftP = state.players[3];    // Left   (Seat 3 — previous player who throws to my left!)
 
       const isMyTurn = state.currentSeat === 0 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD');
-      const prevDiscard = rightP.discards.slice(-1)[0] || null;
-      const leftDiscard = leftP.discards.slice(-1)[0] || null;
-      const topDiscard = topP.discards.slice(-1)[0] || null;
-      const myDiscard = me.discards.slice(-1)[0] || null;
+      const prevDiscard = leftP.discards.slice(-1)[0] || null;   // Left player's discard -> Bottom-Left (takeable!)
+      const rightDiscard = rightP.discards.slice(-1)[0] || null; // Right player's discard -> Top-Right
+      const topDiscard = topP.discards.slice(-1)[0] || null;     // Top player's discard -> Top-Left
+      const myDiscard = me.discards.slice(-1)[0] || null;        // My discard -> Bottom-Right
 
       const secs = Math.max(0, Math.ceil((state.deadline - Date.now()) / 1000));
       const stagedSet = new Set(stagedGroups.flat());
@@ -1125,7 +1125,7 @@
             ).join('')}
           </div>
 
-          <!-- TOP OPPONENT PILL -->
+          <!-- TOP OPPONENT PILL (Seat 2) -->
           <div class="player-pill ${state.currentSeat === 2 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}">
             <div class="pill-avatar">${topP.avatar}</div>
             <div class="pill-meta">
@@ -1143,24 +1143,24 @@
           </div>
         </header>
 
-        <!-- MIDDLE STAGE: LEFT PLAYER | 3-ZONE NAVY BOARD | RIGHT PLAYER -->
+        <!-- MIDDLE STAGE: LEFT PLAYER (Seat 3) | 3-ZONE NAVY BOARD | RIGHT PLAYER (Seat 1) -->
         <main class="middle-stage">
-          <!-- LEFT SEAT + TOP-LEFT & BOTTOM-LEFT DISCARDS -->
+          <!-- LEFT SEAT (Seat 3) + TOP-LEFT (from Top) & BOTTOM-LEFT (from Left -> takeable by You!) -->
           <aside class="side-seat">
             <div class="discard-corner" title="${topP.name} son attığı">
               <span class="arrow-badge">&gt;</span>
               ${topDiscard ? tileHtml(topDiscard, oc, on, { size: 'sm' }) : ''}
             </div>
 
-            <div class="side-pill ${state.currentSeat === 1 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}">
+            <div class="side-pill ${state.currentSeat === 3 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}">
               <div class="pill-avatar" style="width:30px;height:30px;font-size:16px">${leftP.avatar}</div>
               <div class="side-name">${leftP.name}</div>
               <div class="side-sub">${leftP.totalScore}p</div>
               <div class="side-tiles">${leftP.hand.length}</div>
             </div>
 
-            <div class="discard-corner" title="${leftP.name} son attığı">
-              ${leftDiscard ? tileHtml(leftDiscard, oc, on, { size: 'sm' }) : ''}
+            <div class="discard-corner" title="${leftP.name} attığı yan taş (sıra sendeyken alabilirsin)">
+              ${prevDiscard ? `<button id="btn-take-side" class="discard-take-wrap ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" ${isMyTurn && state.phase === 'DRAW' ? '' : 'disabled'}>${tileHtml(prevDiscard, oc, on, { size: 'sm' })}</button>` : ''}
               <span class="arrow-badge">&gt;</span>
             </div>
           </aside>
@@ -1206,21 +1206,21 @@
             </div>
           </section>
 
-          <!-- RIGHT SEAT + TOP-RIGHT & BOTTOM-RIGHT DISCARDS -->
+          <!-- RIGHT SEAT (Seat 1) + TOP-RIGHT (from Right) & BOTTOM-RIGHT (from You -> goes to Right!) -->
           <aside class="side-seat">
-            <div class="discard-corner" title="${rightP.name} attığı yan taş (sıra sendeyken alabilirsin)">
+            <div class="discard-corner" title="${rightP.name} son attığı">
               <span class="arrow-badge">&lt;</span>
-              ${prevDiscard ? `<button id="btn-take-side" class="discard-take-wrap ${isMyTurn && state.phase === 'DRAW' ? 'glow' : ''}" ${isMyTurn && state.phase === 'DRAW' ? '' : 'disabled'}>${tileHtml(prevDiscard, oc, on, { size: 'sm' })}</button>` : ''}
+              ${rightDiscard ? tileHtml(rightDiscard, oc, on, { size: 'sm' }) : ''}
             </div>
 
-            <div class="side-pill ${state.currentSeat === 3 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}">
+            <div class="side-pill ${state.currentSeat === 1 && (state.phase === 'DRAW' || state.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}">
               <div class="pill-avatar" style="width:30px;height:30px;font-size:16px">${rightP.avatar}</div>
               <div class="side-name">${rightP.name}</div>
               <div class="side-sub">${rightP.totalScore}p</div>
               <div class="side-tiles">${rightP.hand.length}</div>
             </div>
 
-            <div class="discard-corner" title="Senin son attığın taş">
+            <div class="discard-corner" title="Senin son attığın taş (${rightP.name} oyuncusuna gider)">
               ${myDiscard ? tileHtml(myDiscard, oc, on, { size: 'sm' }) : ''}
               <span class="arrow-badge">&lt;</span>
             </div>

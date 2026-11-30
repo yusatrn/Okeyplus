@@ -154,9 +154,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   const mySeat = game.viewerSeat;
   const me = game.players[mySeat];
-  const leftP = game.players[(mySeat + 1) % 4];
-  const topP = game.players[(mySeat + 2) % 4];
-  const rightP = game.players[(mySeat + 3) % 4]; // previous player
+  const rightP = game.players[(mySeat + 1) % 4]; // next player (right)
+  const topP = game.players[(mySeat + 2) % 4];   // top
+  const leftP = game.players[(mySeat + 3) % 4];  // previous player (left)
 
   const isMyTurn = game.currentSeat === mySeat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD');
   const selectedTiles = selectedIds.map((id) => tileById.get(id)).filter((t): t is Tile => Boolean(t));
@@ -332,7 +332,16 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             </div>
           )}
           <div className="discard-corner">
-            {leftP?.lastDiscard && <TileView tile={leftP.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />}
+            {leftP?.lastDiscard && (
+              <button
+                id="btn-take-discard-tile"
+                className={`discard-take-btn ${isMyTurn && game.phase === 'DRAW' ? 'highlight-action' : ''}`}
+                disabled={!isMyTurn || game.phase !== 'DRAW'}
+                onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DISCARD' }); }}
+              >
+                <TileView tile={leftP.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />
+              </button>
+            )}
             <span className="arrow-badge">&gt;</span>
           </div>
         </aside>
@@ -385,16 +394,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         <aside className="side-seat">
           <div className="discard-corner">
             <span className="arrow-badge">&lt;</span>
-            {rightP?.lastDiscard && (
-              <button
-                id="btn-take-discard-tile"
-                className={`discard-take-btn ${isMyTurn && game.phase === 'DRAW' ? 'highlight-action' : ''}`}
-                disabled={!isMyTurn || game.phase !== 'DRAW'}
-                onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DISCARD' }); }}
-              >
-                <TileView tile={rightP.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />
-              </button>
-            )}
+            {rightP?.lastDiscard && <TileView tile={rightP.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />}
           </div>
           {rightP && (
             <div className={`side-pill ${game.currentSeat === rightP.seat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}`}>
@@ -435,7 +435,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <button id="btn-draw-deck" className="btn btn-sm btn-primary" onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DECK' }); }}>
                   <ArrowDownToLine size={13} /> Ortadan Çek
                 </button>
-                {rightP?.lastDiscard && (
+                {leftP?.lastDiscard && (
                   <button id="btn-draw-discard" className="btn btn-sm btn-emerald" onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DISCARD' }); }}>
                     Yan Taşı Al
                   </button>
