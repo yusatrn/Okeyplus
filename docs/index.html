@@ -386,12 +386,21 @@
       display: flex; flex-direction: column; gap: 6px;
     }
     .rack-shelf {
-      display: flex; align-items: flex-end; gap: 3px;
+      display: flex; align-items: flex-end; gap: 2px;
       min-height: 66px; padding: 3px 6px 5px;
       border-radius: 5px;
       background: linear-gradient(180deg, rgba(46,22,6,.24), rgba(46,22,6,.44));
       border-bottom: 4px solid #593212;
       overflow-x: auto;
+    }
+    .rack-slot {
+      width: 44px; height: 62px; flex-shrink: 0;
+      display: inline-flex; align-items: flex-end; justify-content: center;
+      border-radius: 6px; transition: background .12s;
+    }
+    .rack-slot.drag-over {
+      background: rgba(255, 207, 77, 0.25);
+      box-shadow: inset 0 0 0 1.5px rgba(255, 207, 77, 0.7);
     }
 
     /* Modals & Toast */
@@ -408,7 +417,7 @@
       .side-pill { width: 42px; padding: 3px 2px; }
       .board-3zone { grid-template-columns: 1fr 64px 104px; gap: 5px; }
       .rack-shell { grid-template-columns: 56px 1fr 56px; gap: 5px; }
-      .okey-tile { width: 35px; height: 52px; }
+      .okey-tile, .rack-slot { width: 35px; height: 52px; }
       .tile-num { font-size: 17px; }
       .top-hud { grid-template-columns: auto 1fr auto; }
       .player-pill { min-width: 120px; }
@@ -595,8 +604,108 @@
     }
 
     // ==================== STATE ====================
-    let screen = 'TABLE', state = null, selectedIds = [], stagedGroups = [], swapOkeyMode = false, dragTileId = null;
+    const RACK_COLS = 15, RACK_TOTAL = 30;
+    let screen = 'TABLE', state = null, selectedIds = [], stagedGroups = [], swapOkeyMode = false, dragSlotIdx = null;
+    let rackSlots = Array(RACK_TOTAL).fill(null);
     let toastMsg = null, toastTimer = null, botTimer = null, countdownTimer = null, settingsOpen = false;
+
+    function syncRackSlots(hand) {
+      const handIds = new Set(hand.map(t => t.id));
+      for (let i = 0; i < RACK_TOTAL; i++) {
+        if (rackSlots[i] !== null && !handIds.has(rackSlots[i])) rackSlots[i] = null;
+      }
+      const placed = new Set(rackSlots.filter(id => id !== null));
+      for (const t of hand) {
+        if (!placed.has(t.id)) {
+          // Prefer placing newly drawn tile in first empty slot on bottom row, else top row
+          let idx = rackSlots.findIndex((v, i) => i >= RACK_COLS && v === null);
+          if (idx === -1) idx = rackSlots.findIndex(v => v === null);
+          if (idx !== -1) { rackSlots[idx] = t.id; placed.add(t.id); }
+        }
+      }
+    }
+
+    function placeGroupsWithGaps(groups, leftovers) {
+      const slots = Array(RACK_TOTAL).fill(null);
+      let row = 0, col = 0;
+
+      const advanceRow = () => { row++; col = 0; };
+      const placeChunk = (tiles, addGapAfter) => {
+        if (!tiles.length) return;
+        if (row < 2 && col > 0 && col + tiles.length > RACK_COLS) advanceRow();
+        for (const t of tiles) {
+          if (row >= 2) {
+            const free = slots.indexOf(null);
+            if (free !== -1) slots[free] = t.id;
+          } else {
+            if (col >= RACK_COLS) advanceRow();
+            if (row < 2) slots[row * RACK_COLS + col++] = t.id;
+            else { const free = slots.indexOf(null); if (free !== -1) slots[free] = t.id; }
+          }
+        }
+        if (addGapAfter && row < 2 && col > 0) {
+          col++; // 1-slot empty wood gap between per groups!
+          if (col >= RACK_COLS) advanceRow();
+        }
+      };
+
+      for (const g of groups) placeChunk(g, true);
+
+      // Put leftover tiles on Row 2 if Row 1 already has melds, otherwise after a gap
+      if (groups.length > 0 && leftovers.length > 0 && row === 0 && col > 0 && col + leftovers.length > RACK_COLS) {
+        advanceRow();
+      }
+      if (leftovers.length > 0) {
+        for (const t of leftovers) {
+          if (row >= 2) {
+            const free = slots.indexOf(null);
+            if (free !== -1) slots[free] = t.id;
+          } else {
+            if (col >= RACK_COLS) advanceRow();
+            if (row < 2) slots[row * RACK_COLS + col++] = t.id;
+            else { const free = slots.indexOf(null); if (free !== -1) slots[free] = t.id; }
+          }
+        }
+      }
+      rackSlots = slots;
+    }
+
+    function layoutRackByRuns(hand, oc, on) {
+      const plan = findBestMelds(hand, oc, on, true);
+      const used = new Set();
+      const groups = plan.melds.map(m => { m.tiles.forEach(t => used.add(t.id)); return m.tiles; });
+      const rest = hand.filter(t => !used.has(t.id))
+        .sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on)));
+      placeGroupsWithGaps(groups, rest);
+    }
+
+    function layoutRackByPairs(hand, oc, on) {
+      const pairs = findBestPairs(hand, oc, on);
+      const used = new Set();
+      pairs.forEach(pr => pr.forEach(t => used.add(t.id)));
+      const rest = hand.filter(t => !used.has(t.id))
+        .sort((a, b) => effNum(b, on) - effNum(a, on));
+      placeGroupsWithGaps(pairs, rest);
+    }
+
+    function layoutRackByGroups(hand, oc, on) {
+      const byNum = new Map();
+      const okeys = [];
+      for (const t of hand) {
+        if (isOkey(t, oc, on)) { okeys.push(t); continue; }
+        const n = effNum(t, on);
+        if (!byNum.has(n)) byNum.set(n, []);
+        byNum.get(n).push(t);
+      }
+      const nums = [...byNum.keys()].sort((a, b) => b - a);
+      const groups = [], singles = [];
+      for (const n of nums) {
+        const arr = byNum.get(n).sort((a, b) => COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]);
+        if (arr.length >= 2) groups.push(arr);
+        else singles.push(...arr);
+      }
+      placeGroupsWithGaps(groups, [...okeys, ...singles]);
+    }
 
     function notify(msg, tone = 'info') {
       toastMsg = { msg, tone };
@@ -635,9 +744,8 @@
         p.hand = []; p.discards = []; p.opened = false; p.openedByPairs = false; p.openedTurn = -1; p.openPoints = 0; p.roundPenalty = 0;
         for (let i = 0; i < (s === starter ? 22 : 21); i++) p.hand.push(deck.pop());
       }
-      // Sort human's initial hand by runs so it looks crisp immediately!
       const oc = state.okeyColor, on = state.okeyNumber;
-      state.players[0].hand.sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on)));
+      layoutRackByRuns(state.players[0].hand, oc, on);
 
       state.deck = deck; state.deadline = Date.now() + 45000;
       state.log = [`El ${state.round} başladı! Gösterge: ${COLOR_TR[indicator.color]} ${indicator.number} • Okey: ${COLOR_TR[oc]} ${on}`];
@@ -1134,8 +1242,20 @@
             </button>
 
             <div class="ornate-rack">
-              <div class="rack-shelf">${me.hand.slice(0, split).map(t => tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id) })).join('')}</div>
-              <div class="rack-shelf">${me.hand.slice(split).map(t => tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id) })).join('')}</div>
+              ${(() => {
+                syncRackSlots(me.hand);
+                const tileMap = new Map(me.hand.map(t => [t.id, t]));
+                const renderRow = (start) => {
+                  let html = '';
+                  for (let i = start; i < start + RACK_COLS; i++) {
+                    const tid = rackSlots[i];
+                    const t = tid !== null ? tileMap.get(tid) : null;
+                    html += `<div class="rack-slot" data-slot-idx="${i}">${t ? tileHtml(t, oc, on, { rack: true, selected: selectedIds.includes(t.id), staged: stagedSet.has(t.id) }) : ''}</div>`;
+                  }
+                  return html;
+                };
+                return `<div class="rack-shelf">${renderRow(0)}</div><div class="rack-shelf">${renderRow(RACK_COLS)}</div>`;
+              })()}
             </div>
 
             <button id="sort-pairs" class="side-sort-btn">
@@ -1204,18 +1324,9 @@
       document.getElementById('act-clear-staged')?.addEventListener('click', () => { stagedGroups = []; render(); });
       document.querySelectorAll('[data-unstage]').forEach(b => b.addEventListener('click', () => { stagedGroups.splice(Number(b.dataset.unstage), 1); render(); }));
 
-      document.getElementById('sort-runs')?.addEventListener('click', () => { sfx.click(); me.hand.sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)]) || (effNum(a, on) - effNum(b, on))); render(); });
-      document.getElementById('sort-groups')?.addEventListener('click', () => { sfx.click(); me.hand.sort((a, b) => (isOkey(a, oc, on) - isOkey(b, oc, on)) || (effNum(b, on) - effNum(a, on)) || (COLOR_ORDER[effColor(a, oc)] - COLOR_ORDER[effColor(b, oc)])); render(); });
-      document.getElementById('sort-pairs')?.addEventListener('click', () => {
-        sfx.click(); const cnt = new Map();
-        me.hand.forEach(t => { if (!isOkey(t, oc, on)) { const k = effColor(t, oc) + '-' + effNum(t, on); cnt.set(k, (cnt.get(k) || 0) + 1); } });
-        me.hand.sort((a, b) => {
-          const ao = isOkey(a, oc, on) ? 1 : 0, bo = isOkey(b, oc, on) ? 1 : 0; if (ao !== bo) return bo - ao;
-          const ka = effColor(a, oc) + '-' + effNum(a, on), kb = effColor(b, oc) + '-' + effNum(b, on);
-          const ca = (cnt.get(ka) || 0) >= 2 ? 1 : 0, cb = (cnt.get(kb) || 0) >= 2 ? 1 : 0;
-          return ca !== cb ? cb - ca : ka.localeCompare(kb);
-        }); render();
-      });
+      document.getElementById('sort-runs')?.addEventListener('click', () => { sfx.click(); layoutRackByRuns(me.hand, oc, on); render(); });
+      document.getElementById('sort-groups')?.addEventListener('click', () => { sfx.click(); layoutRackByGroups(me.hand, oc, on); render(); });
+      document.getElementById('sort-pairs')?.addEventListener('click', () => { sfx.click(); layoutRackByPairs(me.hand, oc, on); render(); });
 
       document.querySelectorAll('[data-meld-id]').forEach(el => el.addEventListener('click', () => {
         if (state.currentSeat === 0 && state.phase === 'PLAY_OR_DISCARD' && me.opened && selectedIds.length === 1) doLayOffOrSwap(0, selectedIds[0], el.dataset.meldId);
@@ -1225,13 +1336,23 @@
       document.querySelectorAll('[data-tile-id]').forEach(el => {
         const id = Number(el.dataset.tileId);
         el.addEventListener('click', () => { if (stagedSet.has(id)) return; sfx.click(); selectedIds = selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id]; render(); });
-        el.addEventListener('dragstart', () => { dragTileId = id; });
-        el.addEventListener('dragover', e => e.preventDefault());
-        el.addEventListener('drop', () => {
-          if (dragTileId === null || dragTileId === id) return;
-          const fi = me.hand.findIndex(t => t.id === dragTileId), ti = me.hand.findIndex(t => t.id === id);
-          if (fi !== -1 && ti !== -1) { const [m] = me.hand.splice(fi, 1); me.hand.splice(ti, 0, m); sfx.click(); render(); }
-          dragTileId = null;
+      });
+
+      document.querySelectorAll('[data-slot-idx]').forEach(slotEl => {
+        const slotIdx = Number(slotEl.dataset.slotIdx);
+        slotEl.addEventListener('dragstart', () => { if (rackSlots[slotIdx] !== null) dragSlotIdx = slotIdx; });
+        slotEl.addEventListener('dragover', e => { e.preventDefault(); slotEl.classList.add('drag-over'); });
+        slotEl.addEventListener('dragleave', () => slotEl.classList.remove('drag-over'));
+        slotEl.addEventListener('drop', e => {
+          e.preventDefault();
+          slotEl.classList.remove('drag-over');
+          if (dragSlotIdx === null || dragSlotIdx === slotIdx) return;
+          const tmp = rackSlots[slotIdx];
+          rackSlots[slotIdx] = rackSlots[dragSlotIdx];
+          rackSlots[dragSlotIdx] = tmp;
+          dragSlotIdx = null;
+          sfx.click();
+          render();
         });
       });
     }
