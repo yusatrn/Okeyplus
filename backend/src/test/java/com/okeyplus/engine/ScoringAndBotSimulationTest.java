@@ -120,4 +120,48 @@ class ScoringAndBotSimulationTest {
         assertEquals(1, twoOkeyMeld.melds().size());
         assertEquals(39, twoOkeyMeld.totalPoints());
     }
+
+    @Test
+    void findBestMeldPlanHandlesDuplicateTilesIdenticalRunsAndLowMeldsWithTwoOkeys() {
+        TileColor okeyColor = TileColor.BLUE;
+        int okeyNum = 7;
+
+        // 1. Duplicate RED 8 shared between Run (RED 7-8-9 = 24) AND Group (RED 8, BLACK 8, BLUE 8 = 24) -> 48 pts!
+        List<Tile> dupSharedHand = List.of(
+                Tile.normal(1, TileColor.RED, 7),
+                Tile.normal(2, TileColor.RED, 8),
+                Tile.normal(3, TileColor.RED, 8), // duplicate copy!
+                Tile.normal(4, TileColor.RED, 9),
+                Tile.normal(5, TileColor.BLACK, 8),
+                Tile.normal(6, TileColor.BLUE, 8)
+        );
+        BotAI.MeldPlan dupShared = BotAI.findBestMeldPlan(dupSharedHand, okeyColor, okeyNum, true);
+        assertEquals(2, dupShared.melds().size());
+        assertEquals(48, dupShared.totalPoints());
+
+        // 2. Two identical Runs (two copies of RED 10-11-12 = 33 + 33 = 66 pts!)
+        List<Tile> twinRunsHand = List.of(
+                Tile.normal(10, TileColor.RED, 10), Tile.normal(11, TileColor.RED, 11), Tile.normal(12, TileColor.RED, 12),
+                Tile.normal(13, TileColor.RED, 10), Tile.normal(14, TileColor.RED, 11), Tile.normal(15, TileColor.RED, 12)
+        );
+        BotAI.MeldPlan twinRuns = BotAI.findBestMeldPlan(twinRunsHand, okeyColor, okeyNum, true);
+        assertEquals(2, twinRuns.melds().size());
+        assertEquals(66, twinRuns.totalPoints());
+
+        // 3. Crowded 21-tile hand with 2 Okeys + low meld (YELLOW 1-2-3 = 6) + high melds -> low meld must NEVER be skipped!
+        List<Tile> crowdedHand = List.of(
+                Tile.normal(1, TileColor.YELLOW, 1), Tile.normal(2, TileColor.YELLOW, 2), Tile.normal(3, TileColor.YELLOW, 3), // 6
+                Tile.normal(4, TileColor.RED, 10), Tile.normal(5, TileColor.RED, 11), Tile.normal(6, TileColor.RED, 12), // 33
+                Tile.normal(7, TileColor.BLACK, 9), Tile.normal(8, TileColor.BLACK, 10), // + Okey1 -> 30
+                Tile.normal(9, TileColor.RED, 13), Tile.normal(10, TileColor.BLACK, 13), // + Okey2 -> 39
+                Tile.normal(11, TileColor.BLUE, 4), Tile.normal(12, TileColor.RED, 4), Tile.normal(13, TileColor.YELLOW, 4), // 12
+                Tile.normal(14, TileColor.BLUE, 7), Tile.normal(15, TileColor.BLUE, 7), // 2 Okeys
+                Tile.normal(16, TileColor.BLACK, 2), Tile.normal(17, TileColor.RED, 5), Tile.normal(18, TileColor.BLUE, 9),
+                Tile.normal(19, TileColor.YELLOW, 11), Tile.normal(20, TileColor.BLACK, 6), Tile.normal(21, TileColor.RED, 2)
+        );
+        BotAI.MeldPlan crowded = BotAI.findBestMeldPlan(crowdedHand, okeyColor, okeyNum, true);
+        // Must form at least 5 melds including the low YELLOW 1-2-3 (6 pts) and total >= 120 pts!
+        assertTrue(crowded.melds().size() >= 5, "Should find all disjoint melds including 1-2-3, found: " + crowded.melds().size());
+        assertTrue(crowded.totalPoints() >= 120, "Expected >= 120 points, got: " + crowded.totalPoints());
+    }
 }

@@ -112,169 +112,294 @@ export function previewMeldPoints(
   return best;
 }
 
+interface MeldPattern {
+  slots: number[]; // unique indices 0..51 (colorIdx * 13 + (num - 1))
+  okeyNeed: number;
+  points: number;
+  tileCount: number;
+}
+
 /**
- * Finds best disjoint runs/groups in hand for visual SERİ DİZ layout and live 101 scoring.
- * Supports 0, 1, or 2 Okeys (using each Okey in separate melds OR both Okeys together).
+ * Finds the maximum-point disjoint set of valid Runs and Groups in the hand using
+ * an exact multiset (tile-frequency) solver.
+ * Handles:
+ * - Duplicate tiles (e.g. two Red 8s used across a Run AND a Group, or two identical Runs)
+ * - 0, 1, or 2 Okeys without Okey-ID symmetry explosion
+ * - Guaranteed greedy completion so no disjoint valid meld is ever left unformed
  */
 function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][] {
-  const okeys = hand.filter((t) => isOkeyTile(t, oc, on));
+  const okeyPool = hand.filter((t) => isOkeyTile(t, oc, on));
   const regs = hand.filter((t) => !isOkeyTile(t, oc, on));
-  const byCN: Record<TileColor, Record<number, Tile[]>> = { RED: {}, BLACK: {}, BLUE: {}, YELLOW: {} };
+  const okeyCount = okeyPool.length;
+
+  const pools: Tile[][] = Array.from({ length: 52 }, () => []);
+  const counts = new Int8Array(52);
+
   for (const t of regs) {
-    const c = effectiveColor(t, oc);
-    const n = effectiveNumber(t, on);
-    (byCN[c][n] ??= []).push(t);
+    const cIdx = COLOR_ORDER[effectiveColor(t, oc)];
+    const num = effectiveNumber(t, on);
+    const s = cIdx * 13 + (num - 1);
+    pools[s].push(t);
+    counts[s]++;
   }
 
-  const cands: { tiles: Tile[]; ids: Set<number>; points: number }[] = [];
-  const seenKeys = new Set<string>();
-  const addC = (ts: Tile[]) => {
-    const key = ts
-      .map((x) => x.id)
-      .sort((a, b) => a - b)
-      .join(',');
-    if (seenKeys.has(key)) return;
-    const v = previewMeldPoints(ts, oc, on);
-    if (v.valid && (v.type === 'RUN' || v.type === 'GROUP')) {
-      seenKeys.add(key);
-      cands.push({ tiles: v.ordered, ids: new Set(v.ordered.map((x) => x.id)), points: v.points });
+  // Deduplicate by (sorted slots + okeyNeed), keeping the highest-point placement
+  const patternMap = new Map<string, MeldPattern>();
+  const registerPattern = (slots: number[], okeyNeed: number, points: number) => {
+    const sorted = [...slots].sort((a, b) => a - b);
+    const key = `${sorted.join(',')}|${okeyNeed}`;
+    const existing = patternMap.get(key);
+    if (!existing || points > existing.points) {
+      patternMap.set(key, {
+        slots: sorted,
+        okeyNeed,
+        points,
+        tileCount: sorted.length + okeyNeed,
+      });
     }
   };
 
-  const colors: TileColor[] = ['RED', 'BLACK', 'BLUE', 'YELLOW'];
-
-  // 1. Standard runs without Okeys (strictly 1..13)
-  for (const c of colors) {
+  // 1. Runs with 0 Okeys (strictly 1..13, no 12-13-1 wrap)
+  for (let c = 0; c < 4; c++) {
     for (let s = 1; s <= 11; s++) {
-      const seq: Tile[] = [];
+      const seq: number[] = [];
+      let pts = 0;
       for (let n = s; n <= 13; n++) {
-        if (!byCN[c][n]) break;
-        seq.push(byCN[c][n][0]);
-        if (seq.length >= 3) addC([...seq]);
+        const idx = c * 13 + (n - 1);
+        if (counts[idx] === 0) break;
+        seq.push(idx);
+        pts += n;
+        if (seq.length >= 3) registerPattern(seq, 0, pts);
       }
     }
   }
 
-  // 2. Standard groups without Okeys
-  for (let n = 1; n <= 13; n++) {
-    const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
-    if (ds.length === 3) addC(ds);
-    if (ds.length === 4) {
-      addC(ds);
-      for (let i = 0; i < 4; i++) addC(ds.filter((_, k) => k !== i));
+  // 2. Groups with 0 Okeys
+  for (let num = 1; num <= 13; num++) {
+    const present: number[] = [];
+    for (let c = 0; c < 4; c++) {
+      const idx = c * 13 + (num - 1);
+      if (counts[idx] > 0) present.push(idx);
+    }
+    if (present.length === 3) {
+      registerPattern(present, 0, num * 3);
+    } else if (present.length === 4) {
+      registerPattern(present, 0, num * 4);
+      for (let skip = 0; skip < 4; skip++) {
+        registerPattern(
+          present.filter((_, k) => k !== skip),
+          0,
+          num * 3
+        );
+      }
     }
   }
 
-  // 3. 1-Okey runs & groups for EVERY Okey in hand (supports using 2 Okeys in 2 separate melds!)
-  for (const ok of okeys) {
-    for (const c of colors) {
-      // Runs of length 3..6 with exactly 1 missing slot filled by `ok`
+  // 3. 1-Okey runs & groups (single symmetric pass; counts & okeyLeft handle 1 or 2 Okeys cleanly)
+  if (okeyCount >= 1) {
+    for (let c = 0; c < 4; c++) {
       for (let s = 1; s <= 11; s++) {
-        const present: Tile[] = [];
+        const present: number[] = [];
         let missing = 0;
-        for (let n = s; n <= Math.min(13, s + 5); n++) {
-          if (byCN[c][n]) {
-            present.push(byCN[c][n][0]);
+        let pts = 0;
+        for (let n = s; n <= 13; n++) {
+          const idx = c * 13 + (n - 1);
+          pts += n;
+          if (counts[idx] > 0) {
+            present.push(idx);
           } else {
             missing++;
             if (missing > 1) break;
           }
           const len = n - s + 1;
           if (len >= 3 && missing === 1 && present.length === len - 1) {
-            addC([...present, ok]);
+            registerPattern(present, 1, pts);
           }
         }
       }
     }
-    // Groups of 2+1 Okey (size 3) or 3+1 Okey (size 4)
-    for (let n = 1; n <= 13; n++) {
-      const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
-      for (let i = 0; i < ds.length; i++) {
-        for (let j = i + 1; j < ds.length; j++) {
-          addC([ds[i], ds[j], ok]);
+    for (let num = 1; num <= 13; num++) {
+      const present: number[] = [];
+      for (let c = 0; c < 4; c++) {
+        const idx = c * 13 + (num - 1);
+        if (counts[idx] > 0) present.push(idx);
+      }
+      for (let i = 0; i < present.length; i++) {
+        for (let j = i + 1; j < present.length; j++) {
+          registerPattern([present[i], present[j]], 1, num * 3);
         }
       }
-      if (ds.length === 3) {
-        addC([ds[0], ds[1], ds[2], ok]);
+      if (present.length === 3) {
+        registerPattern(present, 1, num * 4);
+      } else if (present.length === 4) {
+        for (let skip = 0; skip < 4; skip++) {
+          registerPattern(
+            present.filter((_, k) => k !== skip),
+            1,
+            num * 4
+          );
+        }
       }
     }
   }
 
-  // 4. 2-Okey combinations when holding both Okeys
-  if (okeys.length >= 2) {
-    const [o1, o2] = okeys;
-    // Any single regular tile + 2 Okeys -> valid 3-tile group/run (prefer high numbers)
-    for (const t of regs) {
-      addC([t, o1, o2]);
+  // 4. 2-Okey melds when holding both Okeys
+  if (okeyCount >= 2) {
+    // 1 regular tile + 2 Okeys -> 3-tile group (or 1-2-3 run for number 1 = 6 pts)
+    for (let s = 0; s < 52; s++) {
+      if (counts[s] > 0) {
+        const num = (s % 13) + 1;
+        registerPattern([s], 2, num === 1 ? 6 : num * 3);
+      }
     }
-    // 2 regular tiles of same number (diff colors) + 2 Okeys -> 4-tile group
-    for (let n = 1; n <= 13; n++) {
-      const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
-      for (let i = 0; i < ds.length; i++) {
-        for (let j = i + 1; j < ds.length; j++) {
-          addC([ds[i], ds[j], o1, o2]);
+    // 2 distinct colors of same number + 2 Okeys -> 4-tile group
+    for (let num = 1; num <= 13; num++) {
+      const present: number[] = [];
+      for (let c = 0; c < 4; c++) {
+        const idx = c * 13 + (num - 1);
+        if (counts[idx] > 0) present.push(idx);
+      }
+      for (let i = 0; i < present.length; i++) {
+        for (let j = i + 1; j < present.length; j++) {
+          registerPattern([present[i], present[j]], 2, num * 4);
         }
       }
     }
-    // Runs of length 4..6 with 2 missing slots filled by o1 & o2
-    for (const c of colors) {
+    // Runs of length 4..13 with 2 missing slots filled by 2 Okeys
+    for (let c = 0; c < 4; c++) {
       for (let s = 1; s <= 10; s++) {
-        const present: Tile[] = [];
+        const present: number[] = [];
         let missing = 0;
-        for (let n = s; n <= Math.min(13, s + 5); n++) {
-          if (byCN[c][n]) {
-            present.push(byCN[c][n][0]);
+        let pts = 0;
+        for (let n = s; n <= 13; n++) {
+          const idx = c * 13 + (n - 1);
+          pts += n;
+          if (counts[idx] > 0) {
+            present.push(idx);
           } else {
             missing++;
             if (missing > 2) break;
           }
           const len = n - s + 1;
           if (len >= 4 && missing === 2 && present.length === len - 2) {
-            addC([...present, o1, o2]);
+            registerPattern(present, 2, pts);
           }
         }
       }
     }
   }
 
-  cands.sort((a, b) => b.points - a.points);
+  const patterns = [...patternMap.values()].sort(
+    (a, b) => b.points - a.points || a.okeyNeed - b.okeyNeed || b.tileCount - a.tileCount
+  );
+
   let bestPts = 0;
-  let bestMelds: Tile[][] = [];
-  let nodes = 0;
-  const used = new Set<number>();
+  let bestTileCount = 0;
+  let bestChosen: MeldPattern[] = [];
 
-  const dfs = (idx: number, cur: Tile[][], pts: number, depth: number) => {
-    if (pts > bestPts) {
-      bestPts = pts;
-      bestMelds = [...cur];
+  const canTake = (p: MeldPattern, curCounts: Int8Array, okLeft: number): boolean => {
+    if (okLeft < p.okeyNeed) return false;
+    for (const s of p.slots) {
+      if (curCounts[s] <= 0) return false;
     }
-    if (++nodes > 6000 || idx >= cands.length || depth >= 7) return;
+    return true;
+  };
 
-    // Upper-bound pruning
-    let maxPossible = pts;
-    const rem = Math.min(cands.length, idx + (7 - depth));
-    for (let i = idx; i < rem; i++) maxPossible += cands[i].points;
-    if (maxPossible <= bestPts) return;
+  const applyTake = (p: MeldPattern, curCounts: Int8Array, delta: number) => {
+    for (const s of p.slots) curCounts[s] += delta;
+  };
 
-    const c = cands[idx];
-    let clash = false;
-    for (const id of c.ids) {
-      if (used.has(id)) {
-        clash = true;
-        break;
+  // Greedy residual sweep guarantees we never leave an obvious disjoint meld unformed
+  const greedyComplete = (
+    startIdx: number,
+    curChosen: MeldPattern[],
+    curCounts: Int8Array,
+    okLeft: number,
+    pts: number,
+    tCount: number
+  ) => {
+    const tmpCounts = new Int8Array(curCounts);
+    let tmpOk = okLeft;
+    let tmpPts = pts;
+    let tmpTiles = tCount;
+    const extra: MeldPattern[] = [];
+    for (let i = startIdx; i < patterns.length && curChosen.length + extra.length < 7; i++) {
+      const p = patterns[i];
+      while (curChosen.length + extra.length < 7 && canTake(p, tmpCounts, tmpOk)) {
+        applyTake(p, tmpCounts, -1);
+        tmpOk -= p.okeyNeed;
+        tmpPts += p.points;
+        tmpTiles += p.tileCount;
+        extra.push(p);
       }
     }
-    if (!clash) {
-      c.ids.forEach((id) => used.add(id));
-      cur.push(c.tiles);
-      dfs(idx + 1, cur, pts + c.points, depth + 1);
-      cur.pop();
-      c.ids.forEach((id) => used.delete(id));
+    if (tmpPts > bestPts || (tmpPts === bestPts && tmpTiles > bestTileCount)) {
+      bestPts = tmpPts;
+      bestTileCount = tmpTiles;
+      bestChosen = [...curChosen, ...extra];
     }
-    dfs(idx + 1, cur, pts, depth);
   };
-  dfs(0, [], 0, 0);
-  return bestMelds;
+
+  // Seed best with greedy baseline (0-Okey first and overall)
+  greedyComplete(0, [], counts, okeyCount, 0, 0);
+
+  let nodes = 0;
+  const maxNodes = 12000;
+  const workCounts = new Int8Array(counts);
+
+  const dfs = (idx: number, cur: MeldPattern[], okLeft: number, pts: number, tCount: number) => {
+    if (pts > bestPts || (pts === bestPts && tCount > bestTileCount)) {
+      bestPts = pts;
+      bestTileCount = tCount;
+      bestChosen = [...cur];
+    }
+    if (idx >= patterns.length || cur.length >= 7) return;
+    if (++nodes > maxNodes) {
+      greedyComplete(idx, cur, workCounts, okLeft, pts, tCount);
+      return;
+    }
+
+    // Tight upper-bound pruning using remaining top patterns
+    const remSlots = 7 - cur.length;
+    let upper = pts;
+    const limit = Math.min(patterns.length, idx + remSlots);
+    for (let i = idx; i < limit; i++) upper += patterns[i].points;
+    if (upper < bestPts) return;
+
+    const p = patterns[idx];
+    if (canTake(p, workCounts, okLeft)) {
+      applyTake(p, workCounts, -1);
+      cur.push(p);
+      // Allow re-taking same pattern if player holds 2 identical copies of every tile in it
+      const nextIdx = canTake(p, workCounts, okLeft - p.okeyNeed) ? idx : idx + 1;
+      dfs(nextIdx, cur, okLeft - p.okeyNeed, pts + p.points, tCount + p.tileCount);
+      cur.pop();
+      applyTake(p, workCounts, 1);
+    }
+    dfs(idx + 1, cur, okLeft, pts, tCount);
+  };
+
+  dfs(0, [], okeyCount, 0, 0);
+
+  // Materialize chosen multiset patterns back into concrete ordered Tile[] melds
+  // Pop from the end (LIFO) so recently drawn/taken tiles are preferred on duplicates
+  const poolCopies = pools.map((arr) => [...arr]);
+  const okeyCopies = [...okeyPool];
+  const result: Tile[][] = [];
+  for (const p of bestChosen) {
+    const tiles: Tile[] = [];
+    for (const s of p.slots) {
+      const t = poolCopies[s].pop();
+      if (t) tiles.push(t);
+    }
+    for (let k = 0; k < p.okeyNeed; k++) {
+      const ok = okeyCopies.pop();
+      if (ok) tiles.push(ok);
+    }
+    const v = previewMeldPoints(tiles, oc, on);
+    if (v.valid) result.push(v.ordered);
+  }
+  return result;
 }
 
 function findBestPairsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][] {

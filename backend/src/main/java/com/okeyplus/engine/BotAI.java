@@ -301,229 +301,300 @@ public class BotAI {
     }
 
     /**
-     * Finds a high-value disjoint set of valid Runs and Groups in the given hand.
+     * Finds the maximum-point disjoint set of valid Runs and Groups in the given hand
+     * using an exact multiset (tile-frequency) solver.
+     * Supports duplicate tiles across multiple melds, identical runs, and 0/1/2 Okeys.
      */
     public static MeldPlan findBestMeldPlan(List<Tile> hand, TileColor okeyColor, int okeyNumber, boolean useOkeys) {
-        List<Tile> okeys = new ArrayList<>();
-        List<Tile> regulars = new ArrayList<>();
+        List<Tile> okeyPool = new ArrayList<>();
+        @SuppressWarnings("unchecked")
+        List<Tile>[] pools = new List[52];
+        for (int i = 0; i < 52; i++) pools[i] = new ArrayList<>();
+        int[] counts = new int[52];
+
         for (Tile t : hand) {
             if (t.isOkey(okeyColor, okeyNumber)) {
-                okeys.add(t);
+                okeyPool.add(t);
             } else {
-                regulars.add(t);
+                int slot = t.effectiveColor(okeyColor).ordinal() * 13 + (t.effectiveNumber(okeyNumber) - 1);
+                pools[slot].add(t);
+                counts[slot]++;
             }
         }
+        int okeyCount = useOkeys ? okeyPool.size() : 0;
 
-        List<CandidateMeld> candidates = new ArrayList<>();
+        Map<String, MeldPattern> patternMap = new LinkedHashMap<>();
 
-        // 1. Generate all valid RUN candidates (strictly 1..13, NO 12-13-1 in 101 Okey)
-        Map<TileColor, Map<Integer, List<Tile>>> byColorNum = new EnumMap<>(TileColor.class);
-        for (TileColor c : TileColor.values()) {
-            byColorNum.put(c, new HashMap<>());
-        }
-        for (Tile t : regulars) {
-            byColorNum.get(t.effectiveColor(okeyColor))
-                    .computeIfAbsent(t.effectiveNumber(okeyNumber), k -> new ArrayList<>())
-                    .add(t);
-        }
-
-        for (TileColor c : TileColor.values()) {
-            Map<Integer, List<Tile>> numMap = byColorNum.get(c);
-            for (int start = 1; start <= 11; start++) {
-                List<Tile> seq = new ArrayList<>();
-                for (int n = start; n <= 13; n++) {
-                    List<Tile> bucket = numMap.get(n);
-                    if (bucket == null || bucket.isEmpty()) break;
-                    seq.add(bucket.get(0));
-                    if (seq.size() >= 3) {
-                        addValidatedCandidate(candidates, seq, okeyColor, okeyNumber);
-                    }
+        // 1. Standard RUN patterns without Okeys (strictly 1..13, NO 12-13-1)
+        for (int c = 0; c < 4; c++) {
+            for (int s = 1; s <= 11; s++) {
+                List<Integer> seq = new ArrayList<>();
+                int pts = 0;
+                for (int n = s; n <= 13; n++) {
+                    int idx = c * 13 + (n - 1);
+                    if (counts[idx] == 0) break;
+                    seq.add(idx);
+                    pts += n;
+                    if (seq.size() >= 3) registerPattern(patternMap, seq, 0, pts);
                 }
             }
         }
 
-        // 2. Generate all valid GROUP candidates (without Okeys)
+        // 2. Standard GROUP patterns without Okeys
         for (int num = 1; num <= 13; num++) {
-            List<Tile> distinctColors = new ArrayList<>();
-            for (TileColor c : TileColor.values()) {
-                List<Tile> bucket = byColorNum.get(c).get(num);
-                if (bucket != null && !bucket.isEmpty()) {
-                    distinctColors.add(bucket.get(0));
-                }
+            List<Integer> present = new ArrayList<>(4);
+            for (int c = 0; c < 4; c++) {
+                int idx = c * 13 + (num - 1);
+                if (counts[idx] > 0) present.add(idx);
             }
-            if (distinctColors.size() == 3) {
-                addValidatedCandidate(candidates, distinctColors, okeyColor, okeyNumber);
-            } else if (distinctColors.size() == 4) {
-                addValidatedCandidate(candidates, distinctColors, okeyColor, okeyNumber);
-                // Also add 3-subsets in case 1 tile is needed for a high-value run
+            if (present.size() == 3) {
+                registerPattern(patternMap, present, 0, num * 3);
+            } else if (present.size() == 4) {
+                registerPattern(patternMap, present, 0, num * 4);
                 for (int skip = 0; skip < 4; skip++) {
-                    List<Tile> sub = new ArrayList<>(3);
-                    for (int i = 0; i < 4; i++) {
-                        if (i != skip) sub.add(distinctColors.get(i));
-                    }
-                    addValidatedCandidate(candidates, sub, okeyColor, okeyNumber);
+                    List<Integer> sub = new ArrayList<>(3);
+                    for (int i = 0; i < 4; i++) if (i != skip) sub.add(present.get(i));
+                    registerPattern(patternMap, sub, 0, num * 3);
                 }
             }
         }
 
-        // 3. If Okeys are available and allowed, generate 1-Okey augmented runs & groups for EVERY Okey in hand
-        if (useOkeys && !okeys.isEmpty()) {
-            for (Tile ok : okeys) {
-                // Runs of length 3..6 with exactly 1 gap filled by `ok`
-                for (TileColor c : TileColor.values()) {
-                    Map<Integer, List<Tile>> numMap = byColorNum.get(c);
-                    for (int s = 1; s <= 11; s++) {
-                        List<Tile> present = new ArrayList<>();
-                        int missing = 0;
-                        for (int n = s; n <= Math.min(13, s + 5); n++) {
-                            List<Tile> bucket = numMap.get(n);
-                            if (bucket != null && !bucket.isEmpty()) {
-                                present.add(bucket.get(0));
-                            } else {
-                                missing++;
-                                if (missing > 1) break;
-                            }
-                            int len = n - s + 1;
-                            if (len >= 3 && missing == 1 && present.size() == len - 1) {
-                                List<Tile> cand = new ArrayList<>(present);
-                                cand.add(ok);
-                                addValidatedCandidate(candidates, cand, okeyColor, okeyNumber);
-                            }
+        // 3. 1-Okey RUN & GROUP patterns (symmetric across all Okeys)
+        if (okeyCount >= 1) {
+            for (int c = 0; c < 4; c++) {
+                for (int s = 1; s <= 11; s++) {
+                    List<Integer> present = new ArrayList<>();
+                    int missing = 0;
+                    int pts = 0;
+                    for (int n = s; n <= 13; n++) {
+                        int idx = c * 13 + (n - 1);
+                        pts += n;
+                        if (counts[idx] > 0) {
+                            present.add(idx);
+                        } else {
+                            missing++;
+                            if (missing > 1) break;
                         }
-                    }
-                }
-                // Groups of 2+1 Okey (size 3) or 3+1 Okey (size 4)
-                for (int num = 1; num <= 13; num++) {
-                    List<Tile> distinctColors = new ArrayList<>();
-                    for (TileColor c : TileColor.values()) {
-                        List<Tile> bucket = byColorNum.get(c).get(num);
-                        if (bucket != null && !bucket.isEmpty()) {
-                            distinctColors.add(bucket.get(0));
+                        int len = n - s + 1;
+                        if (len >= 3 && missing == 1 && present.size() == len - 1) {
+                            registerPattern(patternMap, present, 1, pts);
                         }
-                    }
-                    if (distinctColors.size() >= 2) {
-                        for (int i = 0; i < distinctColors.size(); i++) {
-                            for (int j = i + 1; j < distinctColors.size(); j++) {
-                                addValidatedCandidate(candidates, List.of(distinctColors.get(i), distinctColors.get(j), ok), okeyColor, okeyNumber);
-                            }
-                        }
-                    }
-                    if (distinctColors.size() == 3) {
-                        addValidatedCandidate(candidates, List.of(distinctColors.get(0), distinctColors.get(1), distinctColors.get(2), ok), okeyColor, okeyNumber);
                     }
                 }
             }
+            for (int num = 1; num <= 13; num++) {
+                List<Integer> present = new ArrayList<>(4);
+                for (int c = 0; c < 4; c++) {
+                    int idx = c * 13 + (num - 1);
+                    if (counts[idx] > 0) present.add(idx);
+                }
+                for (int i = 0; i < present.size(); i++) {
+                    for (int j = i + 1; j < present.size(); j++) {
+                        registerPattern(patternMap, List.of(present.get(i), present.get(j)), 1, num * 3);
+                    }
+                }
+                if (present.size() == 3) {
+                    registerPattern(patternMap, present, 1, num * 4);
+                } else if (present.size() == 4) {
+                    for (int skip = 0; skip < 4; skip++) {
+                        List<Integer> sub = new ArrayList<>(3);
+                        for (int i = 0; i < 4; i++) if (i != skip) sub.add(present.get(i));
+                        registerPattern(patternMap, sub, 1, num * 4);
+                    }
+                }
+            }
+        }
 
-            // 4. 2-Okey combinations when holding both Okeys
-            if (okeys.size() >= 2) {
-                Tile o1 = okeys.get(0);
-                Tile o2 = okeys.get(1);
-                for (Tile t : regulars) {
-                    addValidatedCandidate(candidates, List.of(t, o1, o2), okeyColor, okeyNumber);
+        // 4. 2-Okey combinations
+        if (okeyCount >= 2) {
+            for (int s = 0; s < 52; s++) {
+                if (counts[s] > 0) {
+                    int num = (s % 13) + 1;
+                    registerPattern(patternMap, List.of(s), 2, num == 1 ? 6 : num * 3);
                 }
-                for (int num = 1; num <= 13; num++) {
-                    List<Tile> distinctColors = new ArrayList<>();
-                    for (TileColor c : TileColor.values()) {
-                        List<Tile> bucket = byColorNum.get(c).get(num);
-                        if (bucket != null && !bucket.isEmpty()) {
-                            distinctColors.add(bucket.get(0));
-                        }
-                    }
-                    for (int i = 0; i < distinctColors.size(); i++) {
-                        for (int j = i + 1; j < distinctColors.size(); j++) {
-                            addValidatedCandidate(candidates, List.of(distinctColors.get(i), distinctColors.get(j), o1, o2), okeyColor, okeyNumber);
-                        }
+            }
+            for (int num = 1; num <= 13; num++) {
+                List<Integer> present = new ArrayList<>(4);
+                for (int c = 0; c < 4; c++) {
+                    int idx = c * 13 + (num - 1);
+                    if (counts[idx] > 0) present.add(idx);
+                }
+                for (int i = 0; i < present.size(); i++) {
+                    for (int j = i + 1; j < present.size(); j++) {
+                        registerPattern(patternMap, List.of(present.get(i), present.get(j)), 2, num * 4);
                     }
                 }
-                for (TileColor c : TileColor.values()) {
-                    Map<Integer, List<Tile>> numMap = byColorNum.get(c);
-                    for (int s = 1; s <= 10; s++) {
-                        List<Tile> present = new ArrayList<>();
-                        int missing = 0;
-                        for (int n = s; n <= Math.min(13, s + 5); n++) {
-                            List<Tile> bucket = numMap.get(n);
-                            if (bucket != null && !bucket.isEmpty()) {
-                                present.add(bucket.get(0));
-                            } else {
-                                missing++;
-                                if (missing > 2) break;
-                            }
-                            int len = n - s + 1;
-                            if (len >= 4 && missing == 2 && present.size() == len - 2) {
-                                List<Tile> cand = new ArrayList<>(present);
-                                cand.add(o1);
-                                cand.add(o2);
-                                addValidatedCandidate(candidates, cand, okeyColor, okeyNumber);
-                            }
+            }
+            for (int c = 0; c < 4; c++) {
+                for (int s = 1; s <= 10; s++) {
+                    List<Integer> present = new ArrayList<>();
+                    int missing = 0;
+                    int pts = 0;
+                    for (int n = s; n <= 13; n++) {
+                        int idx = c * 13 + (n - 1);
+                        pts += n;
+                        if (counts[idx] > 0) {
+                            present.add(idx);
+                        } else {
+                            missing++;
+                            if (missing > 2) break;
+                        }
+                        int len = n - s + 1;
+                        if (len >= 4 && missing == 2 && present.size() == len - 2) {
+                            registerPattern(patternMap, present, 2, pts);
                         }
                     }
                 }
             }
         }
 
-        // Sort candidates by point value descending for fast branch-and-bound
-        candidates.sort((a, b) -> Integer.compare(b.points, a.points));
+        List<MeldPattern> patterns = new ArrayList<>(patternMap.values());
+        patterns.sort((a, b) -> {
+            int cmp = Integer.compare(b.points, a.points);
+            if (cmp != 0) return cmp;
+            cmp = Integer.compare(a.okeyNeed, b.okeyNeed);
+            if (cmp != 0) return cmp;
+            return Integer.compare(b.tileCount, a.tileCount);
+        });
 
-        // Deduplicate candidates with identical tile-id sets
-        List<CandidateMeld> uniqueCandidates = new ArrayList<>();
-        Set<Set<Integer>> seenSets = new HashSet<>();
-        for (CandidateMeld cm : candidates) {
-            if (seenSets.add(cm.ids)) {
-                uniqueCandidates.add(cm);
-            }
-        }
-
-        // Bounded DFS to find maximum-point disjoint meld combination
         BestSearchState best = new BestSearchState();
-        searchBestDisjoint(uniqueCandidates, 0, new HashSet<>(), new ArrayList<>(), 0, best, 0);
-        return new MeldPlan(best.bestMelds, best.bestPoints);
+        // Seed with greedy completion so upper bound is tight and no disjoint meld is missed
+        greedyCompletePatterns(patterns, 0, new ArrayList<>(), counts, okeyCount, 0, 0, best);
+        int[] workCounts = Arrays.copyOf(counts, 52);
+        searchBestMultiset(patterns, 0, workCounts, okeyCount, new ArrayList<>(), 0, 0, best);
+
+        // Materialize winning patterns back into concrete ordered Tile[] melds (LIFO prefers newly drawn tiles)
+        List<List<Tile>> melds = new ArrayList<>();
+        int totalPoints = 0;
+        Deque<Tile> okeyDeque = new ArrayDeque<>(okeyPool);
+        @SuppressWarnings("unchecked")
+        Deque<Tile>[] poolDeques = new Deque[52];
+        for (int i = 0; i < 52; i++) poolDeques[i] = new ArrayDeque<>(pools[i]);
+
+        for (MeldPattern p : best.bestPatterns) {
+            List<Tile> tiles = new ArrayList<>(p.tileCount);
+            for (int s : p.slots) {
+                Tile t = poolDeques[s].pollLast();
+                if (t != null) tiles.add(t);
+            }
+            for (int k = 0; k < p.okeyNeed; k++) {
+                Tile ok = okeyDeque.pollLast();
+                if (ok != null) tiles.add(ok);
+            }
+            MeldValidator.ValidationResult vr = MeldValidator.validateRunOrGroup(tiles, okeyColor, okeyNumber);
+            if (vr.valid()) {
+                melds.add(vr.orderedTiles());
+                totalPoints += vr.pointValue();
+            }
+        }
+        return new MeldPlan(melds, totalPoints);
     }
 
-    private static void searchBestDisjoint(
-            List<CandidateMeld> candidates,
-            int index,
-            Set<Integer> usedIds,
-            List<List<Tile>> current,
-            int currentPoints,
-            BestSearchState best,
-            int depth
+    private static void registerPattern(Map<String, MeldPattern> map, List<Integer> slots, int okeyNeed, int points) {
+        int[] arr = slots.stream().mapToInt(Integer::intValue).sorted().toArray();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(arr[i]);
+        }
+        sb.append('|').append(okeyNeed);
+        String key = sb.toString();
+        MeldPattern prev = map.get(key);
+        if (prev == null || points > prev.points) {
+            map.put(key, new MeldPattern(arr, okeyNeed, points, arr.length + okeyNeed));
+        }
+    }
+
+    private static boolean canTakePattern(MeldPattern p, int[] counts, int okeyLeft) {
+        if (okeyLeft < p.okeyNeed) return false;
+        for (int s : p.slots) {
+            if (counts[s] <= 0) return false;
+        }
+        return true;
+    }
+
+    private static void applyPattern(MeldPattern p, int[] counts, int delta) {
+        for (int s : p.slots) counts[s] += delta;
+    }
+
+    private static void greedyCompletePatterns(
+            List<MeldPattern> patterns,
+            int startIdx,
+            List<MeldPattern> current,
+            int[] counts,
+            int okeyLeft,
+            int pts,
+            int tileCount,
+            BestSearchState best
     ) {
-        if (currentPoints > best.bestPoints) {
+        int[] tmpCounts = Arrays.copyOf(counts, 52);
+        int tmpOk = okeyLeft;
+        int tmpPts = pts;
+        int tmpTiles = tileCount;
+        List<MeldPattern> extra = new ArrayList<>();
+        for (int i = startIdx; i < patterns.size() && current.size() + extra.size() < 7; i++) {
+            MeldPattern p = patterns.get(i);
+            while (current.size() + extra.size() < 7 && canTakePattern(p, tmpCounts, tmpOk)) {
+                applyPattern(p, tmpCounts, -1);
+                tmpOk -= p.okeyNeed;
+                tmpPts += p.points;
+                tmpTiles += p.tileCount;
+                extra.add(p);
+            }
+        }
+        if (tmpPts > best.bestPoints || (tmpPts == best.bestPoints && tmpTiles > best.bestTileCount)) {
+            best.bestPoints = tmpPts;
+            best.bestTileCount = tmpTiles;
+            best.bestPatterns = new ArrayList<>(current);
+            best.bestPatterns.addAll(extra);
+        }
+    }
+
+    private static void searchBestMultiset(
+            List<MeldPattern> patterns,
+            int index,
+            int[] counts,
+            int okeyLeft,
+            List<MeldPattern> current,
+            int currentPoints,
+            int currentTiles,
+            BestSearchState best
+    ) {
+        if (currentPoints > best.bestPoints || (currentPoints == best.bestPoints && currentTiles > best.bestTileCount)) {
             best.bestPoints = currentPoints;
-            best.bestMelds = new ArrayList<>(current);
+            best.bestTileCount = currentTiles;
+            best.bestPatterns = new ArrayList<>(current);
+        }
+        if (index >= patterns.size() || current.size() >= 7) {
+            return;
         }
         best.nodesVisited++;
-        if (index >= candidates.size() || depth >= 7 || best.nodesVisited > 6000) {
+        if (best.nodesVisited > 12000) {
+            greedyCompletePatterns(patterns, index, current, counts, okeyLeft, currentPoints, currentTiles, best);
             return;
         }
 
         // Upper bound pruning
         int maxPossible = currentPoints;
-        for (int i = index; i < Math.min(candidates.size(), index + (7 - depth)); i++) {
-            maxPossible += candidates.get(i).points;
+        int limit = Math.min(patterns.size(), index + (7 - current.size()));
+        for (int i = index; i < limit; i++) {
+            maxPossible += patterns.get(i).points;
         }
-        if (maxPossible <= best.bestPoints) {
+        if (maxPossible < best.bestPoints) {
             return;
         }
 
-        CandidateMeld cm = candidates.get(index);
-        boolean conflict = false;
-        for (Integer id : cm.ids) {
-            if (usedIds.contains(id)) {
-                conflict = true;
-                break;
-            }
-        }
-
-        if (!conflict) {
-            usedIds.addAll(cm.ids);
-            current.add(cm.tiles);
-            searchBestDisjoint(candidates, index + 1, usedIds, current, currentPoints + cm.points, best, depth + 1);
+        MeldPattern p = patterns.get(index);
+        if (canTakePattern(p, counts, okeyLeft)) {
+            applyPattern(p, counts, -1);
+            current.add(p);
+            int nextIdx = canTakePattern(p, counts, okeyLeft - p.okeyNeed) ? index : index + 1;
+            searchBestMultiset(patterns, nextIdx, counts, okeyLeft - p.okeyNeed, current,
+                    currentPoints + p.points, currentTiles + p.tileCount, best);
             current.remove(current.size() - 1);
-            usedIds.removeAll(cm.ids);
+            applyPattern(p, counts, 1);
         }
-
-        searchBestDisjoint(candidates, index + 1, usedIds, current, currentPoints, best, depth);
+        searchBestMultiset(patterns, index + 1, counts, okeyLeft, current, currentPoints, currentTiles, best);
     }
 
     /**
@@ -565,15 +636,6 @@ public class BotAI {
         return pairs;
     }
 
-    private static void addValidatedCandidate(List<CandidateMeld> list, List<Tile> tiles, TileColor okeyColor, int okeyNumber) {
-        MeldValidator.ValidationResult res = MeldValidator.validateRunOrGroup(tiles, okeyColor, okeyNumber);
-        if (res.valid()) {
-            Set<Integer> ids = new HashSet<>();
-            for (Tile t : res.orderedTiles()) ids.add(t.getId());
-            list.add(new CandidateMeld(res.orderedTiles(), ids, res.pointValue()));
-        }
-    }
-
     private static List<List<Integer>> toIdGroups(List<List<Tile>> groups) {
         List<List<Integer>> res = new ArrayList<>(groups.size());
         for (List<Tile> g : groups) {
@@ -584,12 +646,13 @@ public class BotAI {
         return res;
     }
 
-    private record CandidateMeld(List<Tile> tiles, Set<Integer> ids, int points) {
+    private record MeldPattern(int[] slots, int okeyNeed, int points, int tileCount) {
     }
 
     private static class BestSearchState {
         int bestPoints = 0;
-        List<List<Tile>> bestMelds = new ArrayList<>();
+        int bestTileCount = 0;
+        List<MeldPattern> bestPatterns = new ArrayList<>();
         int nodesVisited = 0;
     }
 }
