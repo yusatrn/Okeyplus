@@ -24,10 +24,12 @@ import { sound } from '../services/sound';
 import type { ChatMessage, PlayerGameView, Tile, UserAccount } from '../types/game';
 import { getAvatarEmoji } from '../types/game';
 import {
+  layoutRackByGroups,
+  layoutRackByPairs,
+  layoutRackByRuns,
   previewMeldPoints,
-  sortHandByGroups,
-  sortHandByPairs,
-  sortHandByRuns,
+  RACK_COLS,
+  syncRackSlots,
 } from '../utils/meldHelper';
 import { TileView } from './TileView';
 import { ScoreboardModal } from './Modals';
@@ -65,13 +67,17 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 }) => {
   const [game, setGame] = useState<PlayerGameView>(initialState);
   const [connected, setConnected] = useState(false);
-  const [rackOrder, setRackOrder] = useState<number[]>(() =>
-    sortHandByRuns(initialState.myHand, initialState.okeyColor, initialState.okeyNumber).map((t) => t.id)
+  const [rackSlots, setRackSlots] = useState<(number | null)[]>(() =>
+    layoutRackByRuns(initialState.myHand, initialState.okeyColor, initialState.okeyNumber)
   );
+  const [lastDrawnTileId, setLastDrawnTileId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [stagedGroups, setStagedGroups] = useState<number[][]>([]);
   const [swapOkeyMode, setSwapOkeyMode] = useState(false);
-  const [dragTileId, setDragTileId] = useState<number | null>(null);
+  const [dragSlotIdx, setDragSlotIdx] = useState<number | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<number | null>(null);
+  const [discardDropActive, setDiscardDropActive] = useState(false);
+
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
@@ -80,6 +86,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   const socketRef = useRef<GameSocketClient | null>(null);
   const prevPhaseRef = useRef(initialState.phase);
+  const prevRoundRef = useRef(initialState.roundNumber);
 
   useEffect(() => {
     const client = new GameSocketClient(
@@ -116,17 +123,28 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     };
   }, [initialState.roomCode, user.username, user.avatar]);
 
+  // Synchronize 32-slot rack with server hand (re-layout cleanly on new round)
   useEffect(() => {
     const handIds = new Set(game.myHand.map((t) => t.id));
-    setRackOrder((prev) => {
-      const kept = prev.filter((id) => handIds.has(id));
-      const keptSet = new Set(kept);
-      const added = game.myHand.map((t) => t.id).filter((id) => !keptSet.has(id));
-      return [...kept, ...added];
+    if (game.roundNumber !== prevRoundRef.current) {
+      prevRoundRef.current = game.roundNumber;
+      setRackSlots(layoutRackByRuns(game.myHand, game.okeyColor, game.okeyNumber));
+      setLastDrawnTileId(null);
+      setSelectedIds([]);
+      setStagedGroups([]);
+      return;
+    }
+
+    setRackSlots((prev) => {
+      const { slots, newlyAddedId } = syncRackSlots(prev, game.myHand);
+      if (newlyAddedId !== null) {
+        setLastDrawnTileId(newlyAddedId);
+      }
+      return slots;
     });
     setSelectedIds((prev) => prev.filter((id) => handIds.has(id)));
     setStagedGroups((prev) => prev.map((g) => g.filter((id) => handIds.has(id))).filter((g) => g.length > 0));
-  }, [game.myHand]);
+  }, [game.myHand, game.roundNumber, game.okeyColor, game.okeyNumber]);
 
   useEffect(() => {
     const update = () => setSecondsLeft(Math.max(0, Math.ceil((game.turnDeadlineMs - Date.now()) / 1000)));
@@ -141,22 +159,19 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     return map;
   }, [game.myHand]);
 
-  const orderedHand = useMemo(
-    () => rackOrder.map((id) => tileById.get(id)).filter((t): t is Tile => Boolean(t)),
-    [rackOrder, tileById]
-  );
-
   const stagedIdSet = useMemo(() => {
     const set = new Set<number>();
     stagedGroups.forEach((g) => g.forEach((id) => set.add(id)));
     return set;
   }, [stagedGroups]);
 
+  // Authentic Turkish 101 Okey right-to-left (counter-clockwise) seat order:
+  // Bottom (me) -> Right (next) -> Top -> Left (previous) -> Bottom (me)
   const mySeat = game.viewerSeat;
   const me = game.players[mySeat];
-  const rightP = game.players[(mySeat + 1) % 4]; // next player (right)
-  const topP = game.players[(mySeat + 2) % 4];   // top
-  const leftP = game.players[(mySeat + 3) % 4];  // previous player (left)
+  const rightP = game.players[(mySeat + 1) % 4];
+  const topP = game.players[(mySeat + 2) % 4];
+  const leftP = game.players[(mySeat + 3) % 4];
 
   const isMyTurn = game.currentSeat === mySeat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD');
   const selectedTiles = selectedIds.map((id) => tileById.get(id)).filter((t): t is Tile => Boolean(t));
@@ -183,34 +198,66 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   const sendAction = (payload: Record<string, unknown>) => socketRef.current?.send(payload);
 
+  const handleDrawDeck = () => {
+    if (!isMyTurn) {
+      sound.playError();
+      onNotify(`Sıra henüz sende değil (${game.players[game.currentSeat]?.username ?? ''} oynuyor).`, 'error');
+      return;
+    }
+    if (game.phase !== 'DRAW') {
+      sound.playError();
+      onNotify('Elinde zaten fazla taş var — önce 1 taş seçip Taş At veya el aç!', 'error');
+      return;
+    }
+    sound.playTileClick();
+    sendAction({ type: 'DRAW_DECK' });
+  };
+
+  const handleDrawDiscard = () => {
+    if (!isMyTurn) {
+      sound.playError();
+      onNotify(`Sıra henüz sende değil (${game.players[game.currentSeat]?.username ?? ''} oynuyor).`, 'error');
+      return;
+    }
+    if (game.phase !== 'DRAW') {
+      sound.playError();
+      onNotify('Önce elinden 1 taş atmalısın!', 'error');
+      return;
+    }
+    sound.playTileClick();
+    sendAction({ type: 'DRAW_DISCARD' });
+  };
+
   const toggleSelect = (id: number) => {
     if (stagedIdSet.has(id)) return;
     sound.playTileClick();
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleDropOnTile = (targetId: number) => {
-    if (dragTileId === null || dragTileId === targetId) return;
-    setRackOrder((prev) => {
-      const next = prev.filter((x) => x !== dragTileId);
-      const targetIdx = next.indexOf(targetId);
-      if (targetIdx === -1) return prev;
-      next.splice(targetIdx, 0, dragTileId);
+  const handleDropOnSlot = (targetIdx: number) => {
+    setDragOverSlot(null);
+    if (dragSlotIdx === null || dragSlotIdx === targetIdx) return;
+    setRackSlots((prev) => {
+      const next = [...prev];
+      const tmp = next[targetIdx];
+      next[targetIdx] = next[dragSlotIdx];
+      next[dragSlotIdx] = tmp;
       return next;
     });
-    setDragTileId(null);
+    setDragSlotIdx(null);
     sound.playTileClick();
   };
 
   const handleSort = (mode: 'runs' | 'groups' | 'pairs') => {
     sound.playTileClick();
-    const sorted =
+    setLastDrawnTileId(null);
+    const nextSlots =
       mode === 'runs'
-        ? sortHandByRuns(game.myHand, game.okeyColor, game.okeyNumber)
+        ? layoutRackByRuns(game.myHand, game.okeyColor, game.okeyNumber)
         : mode === 'groups'
-          ? sortHandByGroups(game.myHand, game.okeyColor, game.okeyNumber)
-          : sortHandByPairs(game.myHand, game.okeyColor, game.okeyNumber);
-    setRackOrder(sorted.map((t) => t.id));
+          ? layoutRackByGroups(game.myHand, game.okeyColor, game.okeyNumber)
+          : layoutRackByPairs(game.myHand, game.okeyColor, game.okeyNumber);
+    setRackSlots(nextSlots);
   };
 
   const handleStageSelected = () => {
@@ -242,11 +289,16 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setSelectedIds([]);
   };
 
+  const discardTileById = (tileId: number) => {
+    sound.playDiscard();
+    setLastDrawnTileId(null);
+    sendAction({ type: 'DISCARD', tileId });
+    setSelectedIds([]);
+  };
+
   const handleDiscardSelected = () => {
     if (selectedIds.length !== 1) return;
-    sound.playDiscard();
-    sendAction({ type: 'DISCARD', tileId: selectedIds[0] });
-    setSelectedIds([]);
+    discardTileById(selectedIds[0]);
   };
 
   const handleTableMeldClick = (meldId: string) => {
@@ -269,7 +321,44 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setChatInput('');
   };
 
-  const splitIndex = Math.max(11, Math.ceil(orderedHand.length / 2));
+  const renderRackRow = (start: number) => (
+    <div className="rack-row">
+      {Array.from({ length: RACK_COLS }, (_, offset) => {
+        const slotIdx = start + offset;
+        const tid = rackSlots[slotIdx];
+        const tile = tid !== null ? tileById.get(tid) : undefined;
+        return (
+          <div
+            key={slotIdx}
+            className={`rack-slot ${dragOverSlot === slotIdx ? 'drag-over' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (dragOverSlot !== slotIdx) setDragOverSlot(slotIdx);
+            }}
+            onDragLeave={() => setDragOverSlot((cur) => (cur === slotIdx ? null : cur))}
+            onDrop={(e) => {
+              e.preventDefault();
+              handleDropOnSlot(slotIdx);
+            }}
+          >
+            {tile && (
+              <TileView
+                tile={tile}
+                okeyColor={game.okeyColor}
+                okeyNumber={game.okeyNumber}
+                selected={selectedIds.includes(tile.id)}
+                staged={stagedIdSet.has(tile.id)}
+                justDrawn={tile.id === lastDrawnTileId}
+                draggable
+                onClick={() => toggleSelect(tile.id)}
+                onDragStart={() => setDragSlotIdx(slotIdx)}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="table-shell">
@@ -284,7 +373,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           </span>
         </div>
 
-        {/* TOP OPPONENT PILL */}
         {topP && (
           <div className={`player-pill ${game.currentSeat === topP.seat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD') ? 'active-turn' : ''}`}>
             <div className="opponent-avatar">{getAvatarEmoji(topP.avatar)}</div>
@@ -316,7 +404,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         </div>
       )}
 
-      {/* MIDDLE STAGE: LEFT SEAT | 3-ZONE NAVY BOARD | RIGHT SEAT */}
+      {/* MIDDLE STAGE: LEFT SEAT (Previous) | 3-ZONE NAVY BOARD | RIGHT SEAT (Next) */}
       <main className="middle-stage">
         <aside className="side-seat">
           <div className="discard-corner">
@@ -331,13 +419,12 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               <div style={{ fontSize: '0.62rem', color: '#ffd262', fontWeight: 800 }}>{leftP.tileCount}</div>
             </div>
           )}
-          <div className="discard-corner">
+          <div className="discard-corner" title="Soldan atılan yan taş (sıra sendeyken alabilirsin)">
             {leftP?.lastDiscard && (
               <button
                 id="btn-take-discard-tile"
                 className={`discard-take-btn ${isMyTurn && game.phase === 'DRAW' ? 'highlight-action' : ''}`}
-                disabled={!isMyTurn || game.phase !== 'DRAW'}
-                onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DISCARD' }); }}
+                onClick={handleDrawDiscard}
               >
                 <TileView tile={leftP.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />
               </button>
@@ -373,8 +460,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             <button
               id="btn-draw-deck-stack"
               className={`deck-stack ${isMyTurn && game.phase === 'DRAW' ? 'highlight-action' : ''}`}
-              disabled={!isMyTurn || game.phase !== 'DRAW'}
-              onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DECK' }); }}
+              onClick={handleDrawDeck}
+              title="Ortadan Taş Çek"
             >
               <span>{game.deckCount}</span>
               <span style={{ fontSize: '0.58rem', color: '#697a8f' }}>ÇEK</span>
@@ -404,7 +491,26 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               <div style={{ fontSize: '0.62rem', color: '#ffd262', fontWeight: 800 }}>{rightP.tileCount}</div>
             </div>
           )}
-          <div className="discard-corner">
+          <div
+            id="my-discard-drop"
+            className={`discard-corner ${discardDropActive ? 'discard-drop-active' : ''}`}
+            style={{ padding: 3, minWidth: 34, minHeight: 46 }}
+            title="Taş atmak için buraya sürükle veya Taş At butonuna bas"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDiscardDropActive(true);
+            }}
+            onDragLeave={() => setDiscardDropActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDiscardDropActive(false);
+              if (dragSlotIdx !== null && rackSlots[dragSlotIdx] !== null) {
+                const tid = rackSlots[dragSlotIdx]!;
+                setDragSlotIdx(null);
+                discardTileById(tid);
+              }
+            }}
+          >
             {me?.lastDiscard && <TileView tile={me.lastDiscard} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} size="sm" />}
             <span className="arrow-badge">&lt;</span>
           </div>
@@ -414,16 +520,25 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       {/* BOTTOM DOCK */}
       <footer className="player-dock">
         <div className="action-strip">
-          {me && (
-            <div className={`player-pill ${isMyTurn ? 'active-turn' : ''}`}>
-              <div className="opponent-avatar">{getAvatarEmoji(me.avatar)}</div>
-              <div>
-                <div className="opponent-name">{me.username}</div>
-                <div className="opponent-sub">Skor: {me.totalScore} • {me.opened ? 'Açık' : 'Kapalı'}</div>
+          <div className="action-group">
+            {me && (
+              <div className={`player-pill ${isMyTurn ? 'active-turn' : ''}`}>
+                <div className="opponent-avatar">{getAvatarEmoji(me.avatar)}</div>
+                <div>
+                  <div className="opponent-name">{me.username}</div>
+                  <div className="opponent-sub">Skor: {me.totalScore} • {me.opened ? 'Açık' : 'Kapalı'}</div>
+                </div>
+                <span className="pill-count-badge">{secondsLeft}s</span>
               </div>
-              <span className="pill-count-badge">{secondsLeft}s</span>
-            </div>
-          )}
+            )}
+            <span className={`phase-chip ${isMyTurn && game.phase === 'DRAW' ? 'draw-now' : ''}`}>
+              {isMyTurn
+                ? game.phase === 'DRAW'
+                  ? '✨ Sıra Sende: Ortadan veya Soldan Taş Çek!'
+                  : '👉 Sıra Sende: Per Aç veya 1 Taş At'
+                : `⏳ Sıra: ${game.players[game.currentSeat]?.username ?? ''}`}
+            </span>
+          </div>
 
           <div className="action-group">
             <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#ffd262', padding: '3px 8px', borderRadius: 6, background: 'rgba(0,0,0,0.38)' }}>
@@ -432,11 +547,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
             {isMyTurn && game.phase === 'DRAW' && (
               <>
-                <button id="btn-draw-deck" className="btn btn-sm btn-primary" onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DECK' }); }}>
+                <button id="btn-draw-deck" className="btn btn-sm btn-primary" onClick={handleDrawDeck}>
                   <ArrowDownToLine size={13} /> Ortadan Çek
                 </button>
                 {leftP?.lastDiscard && (
-                  <button id="btn-draw-discard" className="btn btn-sm btn-emerald" onClick={() => { sound.playTileClick(); sendAction({ type: 'DRAW_DISCARD' }); }}>
+                  <button id="btn-draw-discard" className="btn btn-sm btn-emerald" onClick={handleDrawDiscard}>
                     Yan Taşı Al
                   </button>
                 )}
@@ -494,7 +609,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           </div>
         )}
 
-        {/* FLANKED ORNATE WOODEN RACK */}
+        {/* FLANKED ORNATE 32-SLOT (2x16) WOODEN RACK */}
         <div className="rack-shell">
           <button className="side-sort-btn" onClick={() => handleSort('runs')}>
             <span className="mini-tiles-icon">
@@ -504,16 +619,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           </button>
 
           <div className="wooden-rack">
-            <div className="rack-row">
-              {orderedHand.slice(0, splitIndex).map((tile) => (
-                <TileView key={tile.id} tile={tile} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} selected={selectedIds.includes(tile.id)} staged={stagedIdSet.has(tile.id)} draggable onClick={() => toggleSelect(tile.id)} onDragStart={() => setDragTileId(tile.id)} onDragOver={(e) => e.preventDefault()} onDrop={() => handleDropOnTile(tile.id)} />
-              ))}
-            </div>
-            <div className="rack-row">
-              {orderedHand.slice(splitIndex).map((tile) => (
-                <TileView key={tile.id} tile={tile} okeyColor={game.okeyColor} okeyNumber={game.okeyNumber} selected={selectedIds.includes(tile.id)} staged={stagedIdSet.has(tile.id)} draggable onClick={() => toggleSelect(tile.id)} onDragStart={() => setDragTileId(tile.id)} onDragOver={(e) => e.preventDefault()} onDrop={() => handleDropOnTile(tile.id)} />
-              ))}
-            </div>
+            {renderRackRow(0)}
+            {renderRackRow(RACK_COLS)}
           </div>
 
           <button className="side-sort-btn" onClick={() => handleSort('pairs')}>

@@ -1,5 +1,6 @@
 backend/target/
 backend/data/
+backend/src/main/resources/static/
 frontend/node_modules/
 frontend/dist/
 .DS_Store

@@ -1,6 +1,9 @@
 import type { Tile, TileColor } from '../types/game';
 import { isOkeyTile } from '../types/game';
 
+export const RACK_COLS = 16;
+export const RACK_TOTAL = 32;
+
 const COLOR_ORDER: Record<TileColor, number> = {
   RED: 0,
   BLACK: 1,
@@ -17,106 +20,87 @@ export function effectiveNumber(t: Tile, okeyNumber: number): number {
 }
 
 /**
- * Sorts hand by color then ascending number (great for spotting Runs / Seri Per).
- */
-export function sortHandByRuns(hand: Tile[], okeyColor: TileColor, okeyNumber: number): Tile[] {
-  return [...hand].sort((a, b) => {
-    const aOkey = isOkeyTile(a, okeyColor, okeyNumber) ? 1 : 0;
-    const bOkey = isOkeyTile(b, okeyColor, okeyNumber) ? 1 : 0;
-    if (aOkey !== bOkey) return aOkey - bOkey;
-    const ca = COLOR_ORDER[effectiveColor(a, okeyColor)];
-    const cb = COLOR_ORDER[effectiveColor(b, okeyColor)];
-    if (ca !== cb) return ca - cb;
-    return effectiveNumber(a, okeyNumber) - effectiveNumber(b, okeyNumber);
-  });
-}
-
-/**
- * Sorts hand by number descending then color (great for spotting Groups / Grup Per & high-value 101 melds).
- */
-export function sortHandByGroups(hand: Tile[], okeyColor: TileColor, okeyNumber: number): Tile[] {
-  return [...hand].sort((a, b) => {
-    const aOkey = isOkeyTile(a, okeyColor, okeyNumber) ? 1 : 0;
-    const bOkey = isOkeyTile(b, okeyColor, okeyNumber) ? 1 : 0;
-    if (aOkey !== bOkey) return aOkey - bOkey;
-    const na = effectiveNumber(a, okeyNumber);
-    const nb = effectiveNumber(b, okeyNumber);
-    if (na !== nb) return nb - na;
-    return COLOR_ORDER[effectiveColor(a, okeyColor)] - COLOR_ORDER[effectiveColor(b, okeyColor)];
-  });
-}
-
-/**
- * Sorts hand putting identical pairs side-by-side (great for Çift Açma).
- */
-export function sortHandByPairs(hand: Tile[], okeyColor: TileColor, okeyNumber: number): Tile[] {
-  const counts = new Map<string, number>();
-  for (const t of hand) {
-    if (isOkeyTile(t, okeyColor, okeyNumber)) continue;
-    const key = `${effectiveColor(t, okeyColor)}-${effectiveNumber(t, okeyNumber)}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return [...hand].sort((a, b) => {
-    const aOkey = isOkeyTile(a, okeyColor, okeyNumber) ? 1 : 0;
-    const bOkey = isOkeyTile(b, okeyColor, okeyNumber) ? 1 : 0;
-    if (aOkey !== bOkey) return bOkey - aOkey; // Okeys first for easy pairing
-    const ka = `${effectiveColor(a, okeyColor)}-${effectiveNumber(a, okeyNumber)}`;
-    const kb = `${effectiveColor(b, okeyColor)}-${effectiveNumber(b, okeyNumber)}`;
-    const ca = (counts.get(ka) ?? 0) >= 2 ? 1 : 0;
-    const cb = (counts.get(kb) ?? 0) >= 2 ? 1 : 0;
-    if (ca !== cb) return cb - ca;
-    if (ka !== kb) return ka.localeCompare(kb);
-    return a.id - b.id;
-  });
-}
-
-/**
  * Quick client-side meld point estimator for live UI preview (server remains authoritative).
  */
-export function previewMeldPoints(tiles: Tile[], okeyColor: TileColor, okeyNumber: number): { valid: boolean; type: 'RUN' | 'GROUP' | 'PAIR' | null; points: number } {
+export function previewMeldPoints(
+  tiles: Tile[],
+  okeyColor: TileColor,
+  okeyNumber: number
+): { valid: boolean; type: 'RUN' | 'GROUP' | 'PAIR' | null; points: number; ordered: Tile[] } {
   if (tiles.length === 2) {
     const [a, b] = tiles;
     const aO = isOkeyTile(a, okeyColor, okeyNumber);
     const bO = isOkeyTile(b, okeyColor, okeyNumber);
-    if (aO && bO) return { valid: true, type: 'PAIR', points: okeyNumber * 2 };
-    if (aO) return { valid: true, type: 'PAIR', points: effectiveNumber(b, okeyNumber) * 2 };
-    if (bO) return { valid: true, type: 'PAIR', points: effectiveNumber(a, okeyNumber) * 2 };
-    if (effectiveColor(a, okeyColor) === effectiveColor(b, okeyColor) && effectiveNumber(a, okeyNumber) === effectiveNumber(b, okeyNumber)) {
-      return { valid: true, type: 'PAIR', points: effectiveNumber(a, okeyNumber) * 2 };
+    if (aO && bO) return { valid: true, type: 'PAIR', points: okeyNumber * 2, ordered: [a, b] };
+    if (aO) return { valid: true, type: 'PAIR', points: effectiveNumber(b, okeyNumber) * 2, ordered: [b, a] };
+    if (bO) return { valid: true, type: 'PAIR', points: effectiveNumber(a, okeyNumber) * 2, ordered: [a, b] };
+    if (
+      effectiveColor(a, okeyColor) === effectiveColor(b, okeyColor) &&
+      effectiveNumber(a, okeyNumber) === effectiveNumber(b, okeyNumber)
+    ) {
+      return { valid: true, type: 'PAIR', points: effectiveNumber(a, okeyNumber) * 2, ordered: [a, b] };
     }
-    return { valid: false, type: null, points: 0 };
+    return { valid: false, type: null, points: 0, ordered: [] };
   }
 
-  if (tiles.length < 3) return { valid: false, type: null, points: 0 };
+  if (tiles.length < 3) return { valid: false, type: null, points: 0, ordered: [] };
 
   const okeys = tiles.filter((t) => isOkeyTile(t, okeyColor, okeyNumber));
   const regs = tiles.filter((t) => !isOkeyTile(t, okeyColor, okeyNumber));
-  if (regs.length === 0) return { valid: false, type: null, points: 0 };
+  if (regs.length === 0) return { valid: false, type: null, points: 0, ordered: [] };
 
-  let best: { valid: boolean; type: 'RUN' | 'GROUP' | null; points: number } = { valid: false, type: null, points: 0 };
+  let best: { valid: boolean; type: 'RUN' | 'GROUP' | null; points: number; ordered: Tile[] } = {
+    valid: false,
+    type: null,
+    points: 0,
+    ordered: [],
+  };
 
   // Check GROUP
   if (tiles.length <= 4) {
     const num = effectiveNumber(regs[0], okeyNumber);
     const colors = new Set(regs.map((t) => effectiveColor(t, okeyColor)));
     if (regs.every((t) => effectiveNumber(t, okeyNumber) === num) && colors.size === regs.length) {
-      best = { valid: true, type: 'GROUP', points: num * tiles.length };
+      const ordered = [
+        ...regs.sort((a, b) => COLOR_ORDER[effectiveColor(a, okeyColor)] - COLOR_ORDER[effectiveColor(b, okeyColor)]),
+        ...okeys,
+      ];
+      best = { valid: true, type: 'GROUP', points: num * tiles.length, ordered };
     }
   }
 
   // Check RUN
   const runColor = effectiveColor(regs[0], okeyColor);
-  const regNums = new Set(regs.map((t) => effectiveNumber(t, okeyNumber)));
-  if (regs.every((t) => effectiveColor(t, okeyColor) === runColor) && regNums.size === regs.length) {
+  const numMap = new Map<number, Tile>();
+  let allSameColorAndUnique = true;
+  for (const t of regs) {
+    if (effectiveColor(t, okeyColor) !== runColor) {
+      allSameColorAndUnique = false;
+      break;
+    }
+    const n = effectiveNumber(t, okeyNumber);
+    if (numMap.has(n)) {
+      allSameColorAndUnique = false;
+      break;
+    }
+    numMap.set(n, t);
+  }
+
+  if (allSameColorAndUnique) {
     const len = tiles.length;
     const trySeq = (seq: number[]) => {
-      for (const n of regNums) {
+      for (const n of numMap.keys()) {
         if (!seq.includes(n)) return;
       }
-      if (seq.length - regNums.size === okeys.length) {
-        const pts = seq.reduce((acc, n) => acc + n, 0);
+      if (seq.length - numMap.size === okeys.length) {
+        let oi = 0;
+        let pts = 0;
+        const ordered = seq.map((n) => {
+          pts += n;
+          return numMap.get(n) ?? okeys[oi++];
+        });
         if (!best.valid || pts > best.points) {
-          best = { valid: true, type: 'RUN', points: pts };
+          best = { valid: true, type: 'RUN', points: pts, ordered };
         }
       }
     };
@@ -132,4 +116,351 @@ export function previewMeldPoints(tiles: Tile[], okeyColor: TileColor, okeyNumbe
   }
 
   return best;
+}
+
+/**
+ * Finds best disjoint runs/groups in hand for visual SERİ DİZ layout.
+ */
+function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][] {
+  const okeys = hand.filter((t) => isOkeyTile(t, oc, on));
+  const regs = hand.filter((t) => !isOkeyTile(t, oc, on));
+  const byCN: Record<TileColor, Record<number, Tile[]>> = { RED: {}, BLACK: {}, BLUE: {}, YELLOW: {} };
+  for (const t of regs) {
+    const c = effectiveColor(t, oc);
+    const n = effectiveNumber(t, on);
+    (byCN[c][n] ??= []).push(t);
+  }
+
+  const cands: { tiles: Tile[]; ids: Set<number>; points: number }[] = [];
+  const addC = (ts: Tile[]) => {
+    const v = previewMeldPoints(ts, oc, on);
+    if (v.valid && (v.type === 'RUN' || v.type === 'GROUP')) {
+      cands.push({ tiles: v.ordered, ids: new Set(v.ordered.map((x) => x.id)), points: v.points });
+    }
+  };
+
+  const colors: TileColor[] = ['RED', 'BLACK', 'BLUE', 'YELLOW'];
+  for (const c of colors) {
+    for (let s = 1; s <= 12; s++) {
+      const seq: Tile[] = [];
+      for (let n = s; n <= 13; n++) {
+        if (!byCN[c][n]) break;
+        seq.push(byCN[c][n][0]);
+        if (seq.length >= 3) addC([...seq]);
+      }
+      if (s <= 12 && byCN[c][13] && byCN[c][1]) {
+        const w: Tile[] = [];
+        let ok = true;
+        for (let n = s; n <= 13; n++) {
+          if (!byCN[c][n]) {
+            ok = false;
+            break;
+          }
+          w.push(byCN[c][n][0]);
+        }
+        if (ok) {
+          w.push(byCN[c][1][0]);
+          if (w.length >= 3) addC(w);
+        }
+      }
+    }
+  }
+
+  for (let n = 1; n <= 13; n++) {
+    const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
+    if (ds.length === 3) addC(ds);
+    if (ds.length === 4) {
+      addC(ds);
+      for (let i = 0; i < 4; i++) addC(ds.filter((_, k) => k !== i));
+    }
+  }
+
+  if (okeys.length > 0) {
+    const o1 = okeys[0];
+    for (const c of colors) {
+      for (let n = 1; n <= 12; n++) {
+        if (byCN[c][n] && byCN[c][n + 1]) addC([byCN[c][n][0], byCN[c][n + 1][0], o1]);
+        if (n <= 11 && byCN[c][n] && byCN[c][n + 2]) addC([byCN[c][n][0], byCN[c][n + 2][0], o1]);
+      }
+    }
+    for (let n = 1; n <= 13; n++) {
+      const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
+      for (let i = 0; i < ds.length; i++) {
+        for (let j = i + 1; j < ds.length; j++) addC([ds[i], ds[j], o1]);
+      }
+    }
+  }
+
+  cands.sort((a, b) => b.points - a.points);
+  let bestPts = 0;
+  let bestMelds: Tile[][] = [];
+  let nodes = 0;
+  const used = new Set<number>();
+
+  const dfs = (idx: number, cur: Tile[][], pts: number, depth: number) => {
+    if (pts > bestPts) {
+      bestPts = pts;
+      bestMelds = [...cur];
+    }
+    if (++nodes > 2000 || idx >= cands.length || depth >= 7) return;
+    const c = cands[idx];
+    let clash = false;
+    for (const id of c.ids) {
+      if (used.has(id)) {
+        clash = true;
+        break;
+      }
+    }
+    if (!clash) {
+      c.ids.forEach((id) => used.add(id));
+      cur.push(c.tiles);
+      dfs(idx + 1, cur, pts + c.points, depth + 1);
+      cur.pop();
+      c.ids.forEach((id) => used.delete(id));
+    }
+    dfs(idx + 1, cur, pts, depth);
+  };
+  dfs(0, [], 0, 0);
+  return bestMelds;
+}
+
+function findBestPairsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][] {
+  const okeys = hand.filter((t) => isOkeyTile(t, oc, on));
+  const map = new Map<string, Tile[]>();
+  for (const t of hand) {
+    if (isOkeyTile(t, oc, on)) continue;
+    const k = `${effectiveColor(t, oc)}-${effectiveNumber(t, on)}`;
+    const arr = map.get(k) ?? [];
+    arr.push(t);
+    map.set(k, arr);
+  }
+  const pairs: Tile[][] = [];
+  const singles: Tile[] = [];
+  for (const arr of map.values()) {
+    if (arr.length >= 2) pairs.push([arr[0], arr[1]]);
+    else singles.push(arr[0]);
+  }
+  singles.sort((a, b) => effectiveNumber(b, on) - effectiveNumber(a, on));
+  let oi = 0;
+  for (const s of singles) {
+    if (oi >= okeys.length) break;
+    pairs.push([s, okeys[oi++]]);
+  }
+  if (oi + 1 < okeys.length) {
+    pairs.push([okeys[oi], okeys[oi + 1]]);
+  }
+  return pairs;
+}
+
+/**
+ * Places groups into a 32-slot (2x16) rack with 1-slot empty wood gaps between groups.
+ * Overflow leftovers go to the right tail of Row 0, NEVER overwriting any gap between groups.
+ */
+function placeGroupsWithGaps(groups: Tile[][], leftovers: Tile[]): (number | null)[] {
+  const slots: (number | null)[] = Array(RACK_TOTAL).fill(null);
+  let row = 0;
+  let col = 0;
+  const adv = () => {
+    row++;
+    col = 0;
+  };
+
+  for (const g of groups) {
+    if (!g.length) continue;
+    if (row < 2 && col > 0 && col + g.length > RACK_COLS) adv();
+    if (row >= 2) {
+      for (const t of g) {
+        for (let i = RACK_TOTAL - 1; i >= 0; i--) {
+          if (slots[i] === null) {
+            slots[i] = t.id;
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    for (const t of g) {
+      if (col >= RACK_COLS) adv();
+      if (row < 2) slots[row * RACK_COLS + col++] = t.id;
+    }
+    if (row < 2 && col > 0) {
+      col++;
+      if (col >= RACK_COLS) adv();
+    }
+  }
+
+  if (leftovers.length > 0) {
+    if (row === 0) {
+      if (leftovers.length <= RACK_COLS) {
+        for (let i = 0; i < leftovers.length; i++) slots[RACK_COLS + i] = leftovers[i].id;
+      } else {
+        const extra = leftovers.length - RACK_COLS;
+        const row1Tiles = leftovers.slice(0, RACK_COLS);
+        const tailTiles = leftovers.slice(RACK_COLS);
+        for (let i = 0; i < row1Tiles.length; i++) slots[RACK_COLS + i] = row1Tiles[i].id;
+        const startTail = Math.max(col, RACK_COLS - extra);
+        for (let i = 0; i < tailTiles.length; i++) {
+          const pos = startTail + i;
+          if (pos < RACK_COLS && slots[pos] === null) slots[pos] = tailTiles[i].id;
+          else {
+            for (let k = RACK_COLS - 1; k >= 0; k--) {
+              if (slots[k] === null) {
+                slots[k] = tailTiles[i].id;
+                break;
+              }
+            }
+          }
+        }
+      }
+    } else {
+      for (const t of leftovers) {
+        if (row < 2 && col < RACK_COLS) {
+          slots[row * RACK_COLS + col++] = t.id;
+        } else {
+          let placedIdx = -1;
+          for (let k = RACK_COLS - 1; k >= 0; k--) {
+            if (slots[k] === null) {
+              placedIdx = k;
+              break;
+            }
+          }
+          if (placedIdx === -1) {
+            for (let k = RACK_TOTAL - 1; k >= RACK_COLS; k--) {
+              if (slots[k] === null) {
+                placedIdx = k;
+                break;
+              }
+            }
+          }
+          if (placedIdx !== -1) slots[placedIdx] = t.id;
+        }
+      }
+    }
+  }
+
+  return slots;
+}
+
+export function layoutRackByRuns(hand: Tile[], oc: TileColor, on: number): (number | null)[] {
+  const melds = findBestMeldsForRack(hand, oc, on);
+  const used = new Set<number>();
+  melds.forEach((m) => m.forEach((t) => used.add(t.id)));
+  const rest = hand
+    .filter((t) => !used.has(t.id))
+    .sort(
+      (a, b) =>
+        (isOkeyTile(a, oc, on) ? 1 : 0) - (isOkeyTile(b, oc, on) ? 1 : 0) ||
+        COLOR_ORDER[effectiveColor(a, oc)] - COLOR_ORDER[effectiveColor(b, oc)] ||
+        effectiveNumber(a, on) - effectiveNumber(b, on)
+    );
+
+  const restChunks: Tile[][] = [];
+  let cur: Tile[] = [];
+  for (const t of rest) {
+    if (!cur.length) {
+      cur.push(t);
+      continue;
+    }
+    const prev = cur[cur.length - 1];
+    const sameColor =
+      !isOkeyTile(t, oc, on) &&
+      !isOkeyTile(prev, oc, on) &&
+      effectiveColor(t, oc) === effectiveColor(prev, oc);
+    if (sameColor && effectiveNumber(t, on) === effectiveNumber(prev, on) + 1) {
+      cur.push(t);
+    } else {
+      restChunks.push(cur);
+      cur = [t];
+    }
+  }
+  if (cur.length) restChunks.push(cur);
+
+  const nearRuns = restChunks.filter((c) => c.length >= 2);
+  const singles = restChunks.filter((c) => c.length === 1).flat();
+  return placeGroupsWithGaps([...melds, ...nearRuns], singles);
+}
+
+export function layoutRackByPairs(hand: Tile[], oc: TileColor, on: number): (number | null)[] {
+  const pairs = findBestPairsForRack(hand, oc, on);
+  const used = new Set<number>();
+  pairs.forEach((pr) => pr.forEach((t) => used.add(t.id)));
+  const rest = hand
+    .filter((t) => !used.has(t.id))
+    .sort(
+      (a, b) =>
+        COLOR_ORDER[effectiveColor(a, oc)] - COLOR_ORDER[effectiveColor(b, oc)] ||
+        effectiveNumber(a, on) - effectiveNumber(b, on)
+    );
+  return placeGroupsWithGaps(pairs, rest);
+}
+
+export function layoutRackByGroups(hand: Tile[], oc: TileColor, on: number): (number | null)[] {
+  const byNum = new Map<number, Tile[]>();
+  const okeys: Tile[] = [];
+  for (const t of hand) {
+    if (isOkeyTile(t, oc, on)) {
+      okeys.push(t);
+      continue;
+    }
+    const n = effectiveNumber(t, on);
+    const arr = byNum.get(n) ?? [];
+    arr.push(t);
+    byNum.set(n, arr);
+  }
+  const nums = [...byNum.keys()].sort((a, b) => b - a);
+  const groups: Tile[][] = [];
+  const singles: Tile[] = [];
+  for (const n of nums) {
+    const arr = byNum
+      .get(n)!
+      .sort((a, b) => COLOR_ORDER[effectiveColor(a, oc)] - COLOR_ORDER[effectiveColor(b, oc)]);
+    if (arr.length >= 2) groups.push(arr);
+    else singles.push(...arr);
+  }
+  return placeGroupsWithGaps(groups, [...okeys, ...singles]);
+}
+
+/**
+ * Synchronizes existing 32-slot rack array with the server's authoritative hand,
+ * placing newly drawn tiles cleanly at the end of Row 1 (never inside gaps between melds/pairs).
+ */
+export function syncRackSlots(prevSlots: (number | null)[], hand: Tile[]): { slots: (number | null)[]; newlyAddedId: number | null } {
+  const handIds = new Set(hand.map((t) => t.id));
+  const next = prevSlots.map((id) => (id !== null && handIds.has(id) ? id : null));
+  while (next.length < RACK_TOTAL) next.push(null);
+
+  const placed = new Set(next.filter((id): id is number => id !== null));
+  let newlyAddedId: number | null = null;
+
+  for (const t of hand) {
+    if (!placed.has(t.id)) {
+      newlyAddedId = t.id;
+      let idx = -1;
+      let lastRow1 = -1;
+      for (let i = RACK_COLS; i < RACK_TOTAL; i++) if (next[i] !== null) lastRow1 = i;
+      if (lastRow1 === -1) idx = RACK_COLS;
+      else if (lastRow1 + 1 < RACK_TOTAL) idx = lastRow1 + 1;
+
+      if (idx === -1) {
+        let lastRow0 = -1;
+        for (let i = 0; i < RACK_COLS; i++) if (next[i] !== null) lastRow0 = i;
+        if (lastRow0 === -1) idx = 0;
+        else if (lastRow0 + 1 < RACK_COLS) idx = lastRow0 + 1;
+      }
+      if (idx === -1) {
+        for (let i = RACK_TOTAL - 1; i >= 0; i--) {
+          if (next[i] === null) {
+            idx = i;
+            break;
+          }
+        }
+      }
+      if (idx !== -1) {
+        next[idx] = t.id;
+        placed.add(t.id);
+      }
+    }
+  }
+
+  return { slots: next, newlyAddedId };
 }

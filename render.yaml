@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: okeyplus-101
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_PATH
+        value: /tmp/okeyplus-db

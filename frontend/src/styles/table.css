@@ -549,13 +549,54 @@
 .rack-row {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  min-height: 66px;
+  gap: 2px;
+  min-height: 64px;
   padding: 3px 6px 5px;
   border-radius: 5px;
   background: linear-gradient(180deg, rgba(46, 22, 6, 0.24), rgba(46, 22, 6, 0.44));
   border-bottom: 4px solid #593212;
   overflow-x: auto;
+}
+
+.rack-slot {
+  width: 42px;
+  height: 60px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 6px;
+  transition: background 0.12s ease;
+}
+
+.rack-slot.drag-over {
+  background: rgba(255, 207, 77, 0.25);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 207, 77, 0.72);
+}
+
+.okey-tile.just-drawn {
+  box-shadow: 0 0 0 2.5px #63e34f, 0 3px 0 var(--tile-side), 0 0 16px rgba(99, 227, 79, 0.65);
+}
+
+.phase-chip {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(99, 227, 79, 0.18);
+  border: 1px solid rgba(99, 227, 79, 0.5);
+  color: #8ff57f;
+}
+
+.phase-chip.draw-now {
+  background: rgba(255, 207, 77, 0.24);
+  border-color: #ffcf4d;
+  color: #ffe07d;
+}
+
+.discard-drop-active {
+  background: rgba(255, 207, 77, 0.3);
+  border-radius: 8px;
 }
 
 /* Chat Drawer */
@@ -606,6 +647,6 @@
   .side-pill { width: 42px; padding: 3px 2px; }
   .board-3zone { grid-template-columns: 1fr 64px 104px; gap: 5px; }
   .rack-shell { grid-template-columns: 56px 1fr 56px; gap: 5px; }
-  .okey-tile { width: 35px; height: 52px; }
-  .tile-number { font-size: 1.08rem; }
+  .okey-tile, .rack-slot { width: 34px; height: 50px; }
+  .tile-number { font-size: 1rem; }
 }

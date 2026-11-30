@@ -9,6 +9,7 @@ interface TileViewProps {
   size?: 'normal' | 'sm';
   selected?: boolean;
   staged?: boolean;
+  justDrawn?: boolean;
   draggable?: boolean;
   onClick?: () => void;
   onDragStart?: (e: React.DragEvent) => void;
@@ -23,6 +24,7 @@ export const TileView: React.FC<TileViewProps> = ({
   size = 'normal',
   selected = false,
   staged = false,
+  justDrawn = false,
   draggable = false,
   onClick,
   onDragStart,
@@ -39,6 +41,7 @@ export const TileView: React.FC<TileViewProps> = ({
         size === 'sm' ? 'tile-sm' : '',
         selected ? 'selected' : '',
         staged ? 'staged' : '',
+        justDrawn ? 'just-drawn' : '',
         okey ? 'is-okey' : '',
       ]
         .filter(Boolean)

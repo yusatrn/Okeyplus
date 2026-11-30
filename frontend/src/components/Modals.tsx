@@ -274,9 +274,9 @@ export const SettingsModal: React.FC<{
             <label>Masa Teması</label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
               {[
+                { id: 'blue', label: 'Klasik Mavi' },
                 { id: 'emerald', label: 'Zümrüt Çuha' },
                 { id: 'walnut', label: 'Ceviz Ahşap' },
-                { id: 'midnight', label: 'Gece Lacivert' },
               ].map((t) => (
                 <button
                   key={t.id}

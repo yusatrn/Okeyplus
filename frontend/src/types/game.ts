@@ -93,7 +93,7 @@ export interface UserAccount {
   bestScore: number;
   dailyRewardStreak: number;
   lastDailyClaimDate: string | null;
-  tableTheme: 'emerald' | 'walnut' | 'midnight';
+  tableTheme: 'blue' | 'emerald' | 'walnut' | 'midnight';
   tileTheme: 'ivory' | 'wood' | 'obsidian';
   soundEnabled: boolean;
   darkMode: boolean;

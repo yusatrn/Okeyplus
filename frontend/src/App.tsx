@@ -48,7 +48,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-mode', user?.darkMode === false ? 'light' : 'dark');
-    root.setAttribute('data-table-theme', user?.tableTheme ?? 'emerald');
+    root.setAttribute('data-table-theme', user?.tableTheme ?? 'blue');
     root.setAttribute('data-tile-theme', user?.tileTheme ?? 'ivory');
     sound.enabled = user?.soundEnabled ?? true;
   }, [user]);

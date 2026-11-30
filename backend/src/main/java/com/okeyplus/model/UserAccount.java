@@ -39,7 +39,7 @@ public class UserAccount {
     private LocalDate lastDailyClaimDate;
 
     @Column(nullable = false, length = 24)
-    private String tableTheme = "emerald"; // emerald, walnut, midnight
+    private String tableTheme = "blue"; // blue, emerald, walnut
 
     @Column(nullable = false, length = 24)
     private String tileTheme = "ivory"; // ivory, wood, obsidian
