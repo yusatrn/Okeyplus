@@ -17,9 +17,9 @@ public class RoomController {
         this.roomService = roomService;
     }
 
-    public record QuickPlayRequest(String username, String avatar, BotDifficulty difficulty, Integer betAmount, Integer maxRounds) {}
+    public record QuickPlayRequest(String username, String avatar, BotDifficulty difficulty, Integer betAmount, Integer maxRounds, Boolean katlamali) {}
     public record CreateRoomRequest(String username, String avatar, String roomName, Boolean privateRoom,
-                                    Integer betAmount, Integer maxRounds, BotDifficulty botDifficulty, Boolean autoStartWithBots) {}
+                                    Integer betAmount, Integer maxRounds, BotDifficulty botDifficulty, Boolean autoStartWithBots, Boolean katlamali) {}
     public record JoinRoomRequest(String username, String avatar) {}
 
     @GetMapping
@@ -34,7 +34,8 @@ public class RoomController {
                 req.avatar(),
                 req.difficulty() != null ? req.difficulty() : BotDifficulty.MEDIUM,
                 req.betAmount() != null ? req.betAmount() : 250,
-                req.maxRounds() != null ? req.maxRounds() : 3
+                req.maxRounds() != null ? req.maxRounds() : 3,
+                Boolean.TRUE.equals(req.katlamali())
         );
     }
 
@@ -48,7 +49,8 @@ public class RoomController {
                 req.betAmount() != null ? req.betAmount() : 250,
                 req.maxRounds() != null ? req.maxRounds() : 3,
                 req.botDifficulty() != null ? req.botDifficulty() : BotDifficulty.MEDIUM,
-                req.autoStartWithBots() == null || req.autoStartWithBots()
+                req.autoStartWithBots() == null || req.autoStartWithBots(),
+                Boolean.TRUE.equals(req.katlamali())
         );
     }
 

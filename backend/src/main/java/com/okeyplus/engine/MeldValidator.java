@@ -54,7 +54,7 @@ public final class MeldValidator {
 
     /**
      * Validates a Run (Seri Per): same color, consecutive numbers, length 3..13.
-     * Supports wrapping at 13 -> 1 (e.g., 12-13-1), but never 13-1-2.
+     * Official 101 Okey rule: 1 is ONLY valid at the start (1-2-3); 12-13-1 and 13-1-2 are INVALID.
      * Okey tiles substitute for missing slots and take the numeric value of the replaced slot.
      */
     public static ValidationResult validateRun(List<Tile> tiles, TileColor okeyColor, int okeyNumber) {
@@ -95,7 +95,7 @@ public final class MeldValidator {
         int len = tiles.size();
         ValidationResult best = null;
 
-        // 1) Standard runs: start .. start + len - 1 (within 1..13)
+        // Official 101 Okey runs strictly lie within 1..13 (12-13-1 is NOT allowed)
         for (int start = 1; start + len - 1 <= 13; start++) {
             List<Integer> seq = new ArrayList<>(len);
             for (int n = start; n < start + len; n++) {
@@ -107,27 +107,10 @@ public final class MeldValidator {
             }
         }
 
-        // 2) Wrap-around run ending with 13, 1: (15 - len) .. 13, 1
-        // Example len=3 -> 12, 13, 1; len=4 -> 11, 12, 13, 1
-        if (len <= 13) {
-            int start = 15 - len; // for len=3 -> 12; for len=13 -> 2
-            if (start >= 2) {
-                List<Integer> seq = new ArrayList<>(len);
-                for (int n = start; n <= 13; n++) {
-                    seq.add(n);
-                }
-                seq.add(1);
-                ValidationResult candidate = matchSequence(seq, numberToTile, okeys);
-                if (candidate != null && (best == null || candidate.pointValue() > best.pointValue())) {
-                    best = candidate;
-                }
-            }
-        }
-
         if (best != null) {
             return best;
         }
-        return ValidationResult.invalid("Taşlar ardışık bir seri oluşturmuyor.");
+        return ValidationResult.invalid("Geçersiz seri: 101 Okey'de seriler 1'den 13'e kadardır (12-13-1 geçersizdir).");
     }
 
     private static ValidationResult matchSequence(List<Integer> seq, Map<Integer, Tile> numberToTile, List<Tile> okeys) {

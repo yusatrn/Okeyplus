@@ -66,6 +66,7 @@ public class GameRoomService {
             String roomCode,
             String roomName,
             boolean privateRoom,
+            boolean katlamali,
             int betAmount,
             int maxRounds,
             int humanCount,
@@ -85,6 +86,7 @@ public class GameRoomService {
                             ctx.state.getRoomCode(),
                             ctx.state.getRoomName(),
                             ctx.state.isPrivateRoom(),
+                            ctx.state.isKatlamali(),
                             ctx.state.getBetAmount(),
                             ctx.state.getMaxRounds(),
                             humans,
@@ -98,9 +100,14 @@ public class GameRoomService {
      * Quick-play: immediately creates a 4-seat room with 1 human + 3 AI bots and starts Round 1!
      */
     public PlayerGameView createQuickPlayRoom(String username, String avatar, BotDifficulty difficulty, int betAmount, int maxRounds) {
+        return createQuickPlayRoom(username, avatar, difficulty, betAmount, maxRounds, false);
+    }
+
+    public PlayerGameView createQuickPlayRoom(String username, String avatar, BotDifficulty difficulty, int betAmount, int maxRounds, boolean katlamali) {
         String code = generateRoomCode();
         String roomName = username + "'in Masası";
         GameState state = new GameState(code, roomName, true, Math.max(50, betAmount), Math.max(1, Math.min(5, maxRounds)));
+        state.setKatlamali(katlamali);
 
         state.getPlayers().add(new PlayerState(0, "U-" + username, username, avatar != null ? avatar : "crown", false, null));
         BotDifficulty diff = difficulty != null ? difficulty : BotDifficulty.MEDIUM;
@@ -125,9 +132,15 @@ public class GameRoomService {
      */
     public PlayerGameView createRoom(String username, String avatar, String roomName, boolean privateRoom,
                                      int betAmount, int maxRounds, BotDifficulty botDifficulty, boolean autoStartWithBots) {
+        return createRoom(username, avatar, roomName, privateRoom, betAmount, maxRounds, botDifficulty, autoStartWithBots, false);
+    }
+
+    public PlayerGameView createRoom(String username, String avatar, String roomName, boolean privateRoom,
+                                     int betAmount, int maxRounds, BotDifficulty botDifficulty, boolean autoStartWithBots, boolean katlamali) {
         String code = generateRoomCode();
         String safeName = (roomName != null && !roomName.isBlank()) ? roomName.trim() : (username + "'in Odası");
         GameState state = new GameState(code, safeName, privateRoom, Math.max(50, betAmount), Math.max(1, Math.min(5, maxRounds)));
+        state.setKatlamali(katlamali);
         state.getPlayers().add(new PlayerState(0, "U-" + username, username, avatar != null ? avatar : "crown", false, null));
 
         BotDifficulty diff = botDifficulty != null ? botDifficulty : BotDifficulty.MEDIUM;

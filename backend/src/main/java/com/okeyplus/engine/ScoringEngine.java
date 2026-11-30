@@ -5,26 +5,23 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Classic Turkish 101 Okey scoring and penalty engine.
+ * Official Turkish 101 Okey scoring and penalty engine.
  * Lower score is better!
  *
- * Rules:
- * - Winner bonus:
- *   - NORMAL finish: -101
- *   - OKEY_DISCARD / PAIR_FINISH / ELDEN_FINISH: -202
- *   - ELDEN_OKEY_FINISH: -404
- * - Loser penalties:
- *   - Unopened hand: 202 base penalty
- *   - Opened hand: sum of remaining tiles in hand (Okey left in hand = 101 points)
- *   - Multipliers:
- *     - OKEY_DISCARD, PAIR_FINISH, ELDEN_FINISH -> 2x loser penalties
- *     - ELDEN_OKEY_FINISH -> 4x loser penalties
- *     - If a loser opened by PAIRS (Çift), their remaining hand penalty is doubled (2x)
+ * Finish bonuses & multipliers:
+ * - NORMAL finish: winner -101, losers 1x (unopened +202, opened = hand sum)
+ * - OKEY_DISCARD / PAIR_FINISH / ELDEN_FINISH: winner -202, losers 2x (unopened +404)
+ * - ELDEN_OKEY_FINISH / PAIR_OKEY_FINISH: winner -404, losers 4x (unopened +808)
+ * - Okey left in an opened loser's hand = 101 points each
+ * - Loser who opened by PAIRS has their remaining hand penalty doubled (2x)
+ * - In-round penalties (+101 for işlek discard, mid-game Okey discard, or failed side-tile open)
+ *   are added to that player's round total.
  */
 public final class ScoringEngine {
 
     public static final int UNOPENED_PENALTY = 202;
     public static final int OKEY_IN_HAND_PENALTY = 101;
+    public static final int RULE_VIOLATION_PENALTY = 101;
 
     private ScoringEngine() {
     }
@@ -45,13 +42,13 @@ public final class ScoringEngine {
         int finishMultiplier = switch (finishType) {
             case NORMAL, DECK_EMPTY -> 1;
             case OKEY_DISCARD, PAIR_FINISH, ELDEN_FINISH -> 2;
-            case ELDEN_OKEY_FINISH -> 4;
+            case ELDEN_OKEY_FINISH, PAIR_OKEY_FINISH -> 4;
         };
 
         int winnerBonus = switch (finishType) {
             case NORMAL -> -101;
             case OKEY_DISCARD, PAIR_FINISH, ELDEN_FINISH -> -202;
-            case ELDEN_OKEY_FINISH -> -404;
+            case ELDEN_OKEY_FINISH, PAIR_OKEY_FINISH -> -404;
             case DECK_EMPTY -> 0;
         };
 
@@ -62,13 +59,14 @@ public final class ScoringEngine {
             String note;
 
             if (finishType != FinishType.DECK_EMPTY && p.getSeat() == winnerSeat) {
-                penalty = winnerBonus;
+                penalty = winnerBonus + p.getInRoundPenalty();
                 note = switch (finishType) {
                     case NORMAL -> "Elini bitirdi (-101)";
                     case OKEY_DISCARD -> "Okey atarak bitirdi (-202)";
                     case PAIR_FINISH -> "Çiftten bitirdi (-202)";
                     case ELDEN_FINISH -> "Elden bitirdi (-202)";
                     case ELDEN_OKEY_FINISH -> "Elden Okey ile bitirdi (-404)";
+                    case PAIR_OKEY_FINISH -> "Çiftten Okey ile bitirdi (-404)";
                     default -> "Kazandı";
                 };
             } else {
@@ -82,7 +80,7 @@ public final class ScoringEngine {
                 }
 
                 int pairMult = (p.isOpened() && p.isOpenedByPairs()) ? 2 : 1;
-                penalty = base * finishMultiplier * pairMult;
+                penalty = (base * finishMultiplier * pairMult) + p.getInRoundPenalty();
 
                 if (pairMult > 1) {
                     note += " ×2 (Çift)";
@@ -90,6 +88,10 @@ public final class ScoringEngine {
                 if (finishMultiplier > 1) {
                     note += " ×" + finishMultiplier + " (Özel bitiş)";
                 }
+            }
+
+            if (p.getInRoundPenalty() > 0) {
+                note += " +" + p.getInRoundPenalty() + " (El içi ceza)";
             }
 
             p.setRoundPenalty(penalty);

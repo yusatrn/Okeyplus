@@ -107,12 +107,21 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const socketRef = useRef<GameSocketClient | null>(null);
   const prevPhaseRef = useRef(initialState.phase);
   const prevRoundRef = useRef(initialState.roundNumber);
+  const prevLastLogRef = useRef<string>(initialState.moveLog[initialState.moveLog.length - 1] ?? '');
 
   useEffect(() => {
     const client = new GameSocketClient(
       (ev) => {
         if (ev.type === 'GAME_STATE') {
           setGame(ev.state);
+          const latestLog = ev.state.moveLog[ev.state.moveLog.length - 1] ?? '';
+          if (latestLog && latestLog !== prevLastLogRef.current) {
+            prevLastLogRef.current = latestLog;
+            if (latestLog.includes('+101 CEZA')) {
+              sound.playError();
+              onNotify(latestLog, 'error');
+            }
+          }
           if (ev.state.phase === 'ROUND_OVER' || ev.state.phase === 'GAME_OVER') {
             if (prevPhaseRef.current !== ev.state.phase) {
               sound.playOpenHand();
@@ -195,6 +204,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   const isMyTurn = game.currentSeat === mySeat && (game.phase === 'DRAW' || game.phase === 'PLAY_OR_DISCARD');
   const canDiscardNow = isMyTurn && game.phase === 'PLAY_OR_DISCARD' && !game.mustOpenBecauseTookDiscard;
+  const minOpenPoints = game.minOpenPoints || 101;
+  const minOpenPairs = game.minOpenPairs || 5;
 
   const selectedTiles = selectedIds.map((id) => tileById.get(id)).filter((t): t is Tile => Boolean(t));
   const selectedPreview = useMemo(
@@ -216,8 +227,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   }, [stagedGroups, tileById, game.okeyColor, game.okeyNumber]);
 
   const handAnalysis = useMemo(
-    () => analyzeHandForOpening(rackSlots, game.myHand, game.okeyColor, game.okeyNumber),
-    [rackSlots, game.myHand, game.okeyColor, game.okeyNumber]
+    () => analyzeHandForOpening(rackSlots, game.myHand, game.okeyColor, game.okeyNumber, minOpenPoints, minOpenPairs),
+    [rackSlots, game.myHand, game.okeyColor, game.okeyNumber, minOpenPoints, minOpenPairs]
   );
 
   const liveOpenPoints = stagedGroups.length > 0 ? stagedSummary.totalPoints : handAnalysis.meldPoints;
@@ -422,10 +433,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     ) {
       groups = [selectedIds];
     } else if (handAnalysis.meldGroups.length > 0) {
-      if (!me?.opened && handAnalysis.meldPoints < 101) {
+      if (!me?.opened && handAnalysis.meldPoints < minOpenPoints) {
         sound.playError();
         onNotify(
-          `El açmak için en az 101 puan gerekiyor (Elindeki geçerli per toplamı: ${handAnalysis.meldPoints} puan).`,
+          `El açmak için en az ${minOpenPoints} puan gerekiyor (Elindeki geçerli per toplamı: ${handAnalysis.meldPoints} puan).`,
           'error'
         );
         return;
@@ -455,10 +466,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     ) {
       groups = [selectedIds];
     } else if (handAnalysis.pairGroups.length > 0) {
-      if (!me?.opened && handAnalysis.pairCount < 5) {
+      if (!me?.opened && handAnalysis.pairCount < minOpenPairs) {
         sound.playError();
         onNotify(
-          `Çift açmak için en az 5 çift gerekiyor (Elindeki geçerli çift: ${handAnalysis.pairCount}).`,
+          `Çift açmak için en az ${minOpenPairs} çift gerekiyor (Elindeki geçerli çift: ${handAnalysis.pairCount}).`,
           'error'
         );
         return;
@@ -556,7 +567,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             <div className="opponent-avatar">{getAvatarEmoji(topP.avatar)}</div>
             <div>
               <div className="opponent-name">{topP.username}</div>
-              <div className="opponent-sub">Skor: {topP.totalScore} {topP.opened ? '• Açık' : ''}</div>
+              <div className="opponent-sub">
+                Skor: {topP.totalScore} {topP.opened ? '• Açık' : ''}
+                {topP.inRoundPenalty > 0 ? ` • +${topP.inRoundPenalty} Ceza` : ''}
+              </div>
             </div>
             <span className="pill-count-badge">{topP.tileCount}</span>
           </div>
@@ -594,6 +608,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               <div className="opponent-avatar" style={{ width: 28, height: 28, fontSize: '1rem' }}>{getAvatarEmoji(leftP.avatar)}</div>
               <div style={{ fontSize: '0.64rem', fontWeight: 800, lineHeight: 1.1 }}>{leftP.username}</div>
               <div style={{ fontSize: '0.62rem', color: '#67e84f', fontWeight: 700 }}>{leftP.totalScore}p</div>
+              {leftP.inRoundPenalty > 0 && <div style={{ fontSize: '0.58rem', color: '#ff6674', fontWeight: 800 }}>+{leftP.inRoundPenalty}</div>}
               <div style={{ fontSize: '0.62rem', color: '#ffd262', fontWeight: 800 }}>{leftP.tileCount}</div>
             </div>
           )}
@@ -633,9 +648,13 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
           <div className="center-strip">
             <div className="mode-badges">
-              <div className="mbadge mb-blue">Tek</div>
-              <div className="mbadge mb-green">Yardımlı</div>
-              <div className="mbadge mb-red">Katlamalı</div>
+              <div className="mbadge mb-blue">101 Okey</div>
+              <div className={`mbadge ${game.katlamali ? 'mb-red' : 'mb-green'}`}>
+                {game.katlamali ? 'Katlamalı' : 'Katlamasız'}
+              </div>
+              {game.katlamali && minOpenPoints > 101 && (
+                <div className="mbadge mb-red">Min {minOpenPoints}</div>
+              )}
               <div className="mbadge mb-blue">{Math.max(1, game.roundNumber)}/{game.maxRounds} El</div>
             </div>
 
@@ -672,6 +691,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               <div className="opponent-avatar" style={{ width: 28, height: 28, fontSize: '1rem' }}>{getAvatarEmoji(rightP.avatar)}</div>
               <div style={{ fontSize: '0.64rem', fontWeight: 800, lineHeight: 1.1 }}>{rightP.username}</div>
               <div style={{ fontSize: '0.62rem', color: '#67e84f', fontWeight: 700 }}>{rightP.totalScore}p</div>
+              {rightP.inRoundPenalty > 0 && <div style={{ fontSize: '0.58rem', color: '#ff6674', fontWeight: 800 }}>+{rightP.inRoundPenalty}</div>}
               <div style={{ fontSize: '0.62rem', color: '#ffd262', fontWeight: 800 }}>{rightP.tileCount}</div>
             </div>
           )}
@@ -717,7 +737,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <div className="opponent-avatar">{getAvatarEmoji(me.avatar)}</div>
                 <div>
                   <div className="opponent-name">{me.username}</div>
-                  <div className="opponent-sub">Skor: {me.totalScore} • {me.opened ? 'Açık' : 'Kapalı'}</div>
+                  <div className="opponent-sub">
+                    Skor: {me.totalScore} • {me.opened ? 'Açık' : 'Kapalı'}
+                    {me.inRoundPenalty > 0 ? ` • +${me.inRoundPenalty} Ceza` : ''}
+                  </div>
                 </div>
                 <span className="pill-count-badge">{secondsLeft}s</span>
               </div>
@@ -726,7 +749,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               {isMyTurn
                 ? game.phase === 'DRAW'
                   ? '✨ Sıra Sende: Ortadan veya Soldan Taş Çek!'
-                  : '👉 Sıra Sende: Taşı Sürükleyip At veya Per Aç'
+                  : game.mustOpenBecauseTookDiscard
+                    ? '⚠️ Yan Taşı Aldın: Bu Taşla El Aç veya Geri Koy (+101 Ceza)'
+                    : '👉 Sıra Sende: Taşı Sürükleyip At veya Per Aç'
                 : `⏳ Sıra: ${game.players[game.currentSeat]?.username ?? ''}`}
             </span>
           </div>
@@ -742,13 +767,13 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 fontWeight: 800,
                 padding: '3px 8px',
                 borderRadius: 6,
-                background: liveOpenPoints >= 101 ? 'rgba(39,168,111,0.3)' : 'rgba(0,0,0,0.38)',
-                border: liveOpenPoints >= 101 ? '1px solid #63e34f' : '1px solid rgba(255,255,255,0.16)',
-                color: liveOpenPoints >= 101 ? '#8ff57f' : '#e6eef8',
+                background: liveOpenPoints >= minOpenPoints ? 'rgba(39,168,111,0.3)' : 'rgba(0,0,0,0.38)',
+                border: liveOpenPoints >= minOpenPoints ? '1px solid #63e34f' : '1px solid rgba(255,255,255,0.16)',
+                color: liveOpenPoints >= minOpenPoints ? '#8ff57f' : '#e6eef8',
               }}
-              title="Elindeki geçerli Seri ve Grup perlerin toplam puanı"
+              title={`Elindeki geçerli Seri ve Grup perlerin toplam puanı (Açmak için en az ${minOpenPoints})`}
             >
-              El: {liveOpenPoints}/101
+              El: {liveOpenPoints}/{minOpenPoints}
             </span>
 
             <span
@@ -757,13 +782,13 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 fontWeight: 800,
                 padding: '3px 8px',
                 borderRadius: 6,
-                background: livePairCount >= 5 ? 'rgba(39,168,111,0.3)' : 'rgba(0,0,0,0.38)',
-                border: livePairCount >= 5 ? '1px solid #63e34f' : '1px solid rgba(255,255,255,0.16)',
-                color: livePairCount >= 5 ? '#8ff57f' : '#e6eef8',
+                background: livePairCount >= minOpenPairs ? 'rgba(39,168,111,0.3)' : 'rgba(0,0,0,0.38)',
+                border: livePairCount >= minOpenPairs ? '1px solid #63e34f' : '1px solid rgba(255,255,255,0.16)',
+                color: livePairCount >= minOpenPairs ? '#8ff57f' : '#e6eef8',
               }}
-              title="Elindeki geçerli çift sayısı"
+              title={`Elindeki geçerli çift sayısı (Açmak için en az ${minOpenPairs} çift)`}
             >
-              Çift: {livePairCount}/5
+              Çift: {livePairCount}/{minOpenPairs}
             </span>
 
             {isMyTurn && game.phase === 'DRAW' && (
@@ -782,8 +807,12 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             {isMyTurn && game.phase === 'PLAY_OR_DISCARD' && (
               <>
                 {game.mustOpenBecauseTookDiscard && (
-                  <button className="btn btn-sm" onClick={() => { sound.playTileClick(); sendAction({ type: 'RETURN_DISCARD' }); }}>
-                    <RotateCcw size={13} /> Geri Koy
+                  <button
+                    className="btn btn-sm btn-danger"
+                    onClick={() => { sound.playTileClick(); sendAction({ type: 'RETURN_DISCARD' }); }}
+                    title="Yandan aldığın taşla el açamadığın için geri koyarsan +101 ceza puanı yazılır"
+                  >
+                    <RotateCcw size={13} /> Geri Koy (+101)
                   </button>
                 )}
                 <button id="btn-stage-meld" className="btn btn-sm" disabled={selectedIds.length < 2} onClick={handleStageSelected}>
@@ -791,15 +820,15 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 </button>
                 <button
                   id="btn-open-101"
-                  className={`btn btn-sm ${me?.opened || liveOpenPoints >= 101 ? 'btn-emerald' : ''}`}
+                  className={`btn btn-sm ${me?.opened || liveOpenPoints >= minOpenPoints ? 'btn-emerald' : ''}`}
                   onClick={handleOpenMelds}
                 >
-                  <CheckCircle2 size={13} /> {me?.opened ? `Per İndir (${liveOpenPoints})` : `101 Aç (${liveOpenPoints})`}
+                  <CheckCircle2 size={13} /> {me?.opened ? `Per İndir (${liveOpenPoints})` : `${minOpenPoints} Aç (${liveOpenPoints})`}
                 </button>
                 {(!me?.opened || me?.openedByPairs) && (
                   <button
                     id="btn-open-pairs"
-                    className={`btn btn-sm ${livePairCount >= 5 ? 'btn-emerald' : ''}`}
+                    className={`btn btn-sm ${livePairCount >= minOpenPairs ? 'btn-emerald' : ''}`}
                     onClick={handleOpenPairs}
                   >
                     <Layers size={13} /> Çift Aç ({livePairCount})

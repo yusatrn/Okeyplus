@@ -2,7 +2,14 @@ export type TileColor = 'RED' | 'BLACK' | 'BLUE' | 'YELLOW';
 export type MeldType = 'RUN' | 'GROUP' | 'PAIR';
 export type TurnPhase = 'WAITING_FOR_PLAYERS' | 'DRAW' | 'PLAY_OR_DISCARD' | 'ROUND_OVER' | 'GAME_OVER';
 export type BotDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
-export type FinishType = 'NORMAL' | 'OKEY_DISCARD' | 'PAIR_FINISH' | 'ELDEN_FINISH' | 'ELDEN_OKEY_FINISH' | 'DECK_EMPTY';
+export type FinishType =
+  | 'NORMAL'
+  | 'OKEY_DISCARD'
+  | 'PAIR_FINISH'
+  | 'ELDEN_FINISH'
+  | 'ELDEN_OKEY_FINISH'
+  | 'PAIR_OKEY_FINISH'
+  | 'DECK_EMPTY';
 
 export interface Tile {
   id: number;
@@ -30,6 +37,7 @@ export interface SeatPublicView {
   opened: boolean;
   openedByPairs: boolean;
   openPoints: number;
+  inRoundPenalty: number;
   roundPenalty: number;
   totalScore: number;
   lastDiscard: Tile | null;
@@ -60,6 +68,9 @@ export interface PlayerGameView {
   roomCode: string;
   roomName: string;
   privateRoom: boolean;
+  katlamali: boolean;
+  minOpenPoints: number;
+  minOpenPairs: number;
   betAmount: number;
   maxRounds: number;
   roundNumber: number;
@@ -103,6 +114,7 @@ export interface RoomSummary {
   roomCode: string;
   roomName: string;
   privateRoom: boolean;
+  katlamali: boolean;
   betAmount: number;
   maxRounds: number;
   humanCount: number;

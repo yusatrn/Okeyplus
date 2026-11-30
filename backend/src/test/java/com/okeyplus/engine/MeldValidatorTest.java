@@ -14,7 +14,7 @@ class MeldValidatorTest {
     private static final int OKEY_NUM = 7;
 
     @Test
-    void validatesStandardRunAndWrap12131() {
+    void validatesStandardRunsAndRejects12131WrapAround() {
         var res = MeldValidator.validateRun(List.of(
                 Tile.normal(1, TileColor.RED, 4),
                 Tile.normal(2, TileColor.RED, 5),
@@ -24,15 +24,40 @@ class MeldValidatorTest {
         assertEquals(MeldType.RUN, res.type());
         assertEquals(15, res.pointValue());
 
-        var wrap = MeldValidator.validateRun(List.of(
+        // 1-2-3 and 11-12-13 are valid
+        var lowRun = MeldValidator.validateRun(List.of(
+                Tile.normal(10, TileColor.YELLOW, 1),
+                Tile.normal(11, TileColor.YELLOW, 2),
+                Tile.normal(12, TileColor.YELLOW, 3)
+        ), OKEY_COLOR, OKEY_NUM);
+        assertTrue(lowRun.valid());
+        assertEquals(6, lowRun.pointValue());
+
+        var highRun = MeldValidator.validateRun(List.of(
+                Tile.normal(13, TileColor.BLACK, 11),
+                Tile.normal(14, TileColor.BLACK, 12),
+                Tile.normal(15, TileColor.BLACK, 13)
+        ), OKEY_COLOR, OKEY_NUM);
+        assertTrue(highRun.valid());
+        assertEquals(36, highRun.pointValue());
+
+        // Official Turkish 101 Okey: 12-13-1 is STRICTLY INVALID!
+        var wrap12131 = MeldValidator.validateRun(List.of(
                 Tile.normal(4, TileColor.BLACK, 12),
                 Tile.normal(5, TileColor.BLACK, 13),
                 Tile.normal(6, TileColor.BLACK, 1)
         ), OKEY_COLOR, OKEY_NUM);
-        assertTrue(wrap.valid());
-        assertEquals(26, wrap.pointValue());
+        assertFalse(wrap12131.valid());
 
-        // 13-1-2 must be invalid
+        var wrap1112131 = MeldValidator.validateRun(List.of(
+                Tile.normal(16, TileColor.BLACK, 11),
+                Tile.normal(17, TileColor.BLACK, 12),
+                Tile.normal(18, TileColor.BLACK, 13),
+                Tile.normal(19, TileColor.BLACK, 1)
+        ), OKEY_COLOR, OKEY_NUM);
+        assertFalse(wrap1112131.valid());
+
+        // 13-1-2 must also be invalid
         var invalidWrap = MeldValidator.validateRun(List.of(
                 Tile.normal(7, TileColor.BLACK, 13),
                 Tile.normal(8, TileColor.BLACK, 1),

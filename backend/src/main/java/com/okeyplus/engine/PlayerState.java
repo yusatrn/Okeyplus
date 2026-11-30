@@ -23,6 +23,7 @@ public class PlayerState {
     private int openedTurnNumber = -1;
     private int openPoints;
 
+    private int inRoundPenalty;
     private int roundPenalty;
     private int totalScore;
 
@@ -46,8 +47,16 @@ public class PlayerState {
         this.openedByPairs = false;
         this.openedTurnNumber = -1;
         this.openPoints = 0;
+        this.inRoundPenalty = 0;
         this.roundPenalty = 0;
     }
+
+    public void addInRoundPenalty(int penalty) {
+        this.inRoundPenalty += penalty;
+    }
+
+    public int getInRoundPenalty() { return inRoundPenalty; }
+    public void setInRoundPenalty(int inRoundPenalty) { this.inRoundPenalty = inRoundPenalty; }
 
     public Tile peekLastDiscard() {
         return discardPile.isEmpty() ? null : discardPile.get(discardPile.size() - 1);

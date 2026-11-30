@@ -52,6 +52,14 @@ class ScoringAndBotSimulationTest {
         assertEquals(222, okeyFinish.scores().get(1).roundPenalty());
         assertEquals(404, okeyFinish.scores().get(2).roundPenalty());
         assertEquals(40, okeyFinish.scores().get(3).roundPenalty());
+
+        // Test PAIR_OKEY_FINISH (4x all losers, -404 winner) + mid-round +101 penalty on seat 2
+        state.getPlayer(2).addInRoundPenalty(101);
+        RoundSummary pairOkeyFinish = ScoringEngine.scoreRound(state, 0, FinishType.PAIR_OKEY_FINISH);
+        assertEquals(-404, pairOkeyFinish.scores().get(0).roundPenalty());
+        assertEquals(444, pairOkeyFinish.scores().get(1).roundPenalty());
+        assertEquals(808 + 101, pairOkeyFinish.scores().get(2).roundPenalty());
+        assertEquals(80, pairOkeyFinish.scores().get(3).roundPenalty());
     }
 
     @Test

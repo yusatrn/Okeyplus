@@ -349,6 +349,16 @@ export const SettingsModal: React.FC<{
   );
 };
 
+const FINISH_TYPE_LABELS: Record<string, string> = {
+  NORMAL: 'Normal Bitiş (-101)',
+  OKEY_DISCARD: 'Okey Atarak Bitiş (-202 • 2x)',
+  PAIR_FINISH: 'Çiftle Bitiş (-202 • 2x)',
+  ELDEN_FINISH: 'Elden Bitiş (-202 • 2x)',
+  ELDEN_OKEY_FINISH: 'Elden Okeyle Bitiş (-404 • 4x)',
+  PAIR_OKEY_FINISH: 'Çift + Okeyle Bitiş (-404 • 4x)',
+  DECK_EMPTY: 'Deste Bitti',
+};
+
 /* ==================== SCOREBOARD MODAL ==================== */
 export const ScoreboardModal: React.FC<{
   summary: RoundSummary;
@@ -370,7 +380,7 @@ export const ScoreboardModal: React.FC<{
         </div>
 
         <div style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 10, background: 'rgba(217, 160, 67, 0.14)', border: '1px solid rgba(217, 160, 67, 0.32)' }}>
-          <strong>{summary.winnerUsername}</strong> bu eli kazandı! ({summary.finishType})
+          <strong>{summary.winnerUsername}</strong> bu eli kazandı! ({FINISH_TYPE_LABELS[summary.finishType] ?? summary.finishType})
         </div>
 
         <table className="score-table">

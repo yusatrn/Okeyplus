@@ -66,10 +66,17 @@ export const api = {
 
   listRooms: () => request<RoomSummary[]>('/api/rooms'),
 
-  quickPlay: (username: string, avatar: string, difficulty: BotDifficulty, betAmount: number, maxRounds: number) =>
+  quickPlay: (
+    username: string,
+    avatar: string,
+    difficulty: BotDifficulty,
+    betAmount: number,
+    maxRounds: number,
+    katlamali = false
+  ) =>
     request<PlayerGameView>('/api/rooms/quick-play', {
       method: 'POST',
-      body: JSON.stringify({ username, avatar, difficulty, betAmount, maxRounds }),
+      body: JSON.stringify({ username, avatar, difficulty, betAmount, maxRounds, katlamali }),
     }),
 
   createRoom: (params: {
@@ -81,6 +88,7 @@ export const api = {
     maxRounds: number;
     botDifficulty: BotDifficulty;
     autoStartWithBots: boolean;
+    katlamali: boolean;
   }) =>
     request<PlayerGameView>('/api/rooms/create', {
       method: 'POST',

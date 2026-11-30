@@ -10,6 +10,9 @@ public class GameState {
     private String roomCode;
     private String roomName;
     private boolean privateRoom;
+    private boolean katlamali = false;
+    private int minOpenPoints = OkeyGameEngine.MIN_OPEN_POINTS;
+    private int minOpenPairs = OkeyGameEngine.MIN_OPEN_PAIRS;
     private int betAmount;
     private int maxRounds;
     private int roundNumber;
@@ -79,6 +82,15 @@ public class GameState {
 
     public boolean isPrivateRoom() { return privateRoom; }
     public void setPrivateRoom(boolean privateRoom) { this.privateRoom = privateRoom; }
+
+    public boolean isKatlamali() { return katlamali; }
+    public void setKatlamali(boolean katlamali) { this.katlamali = katlamali; }
+
+    public int getMinOpenPoints() { return minOpenPoints; }
+    public void setMinOpenPoints(int minOpenPoints) { this.minOpenPoints = minOpenPoints; }
+
+    public int getMinOpenPairs() { return minOpenPairs; }
+    public void setMinOpenPairs(int minOpenPairs) { this.minOpenPairs = minOpenPairs; }
 
     public int getBetAmount() { return betAmount; }
     public void setBetAmount(int betAmount) { this.betAmount = betAmount; }

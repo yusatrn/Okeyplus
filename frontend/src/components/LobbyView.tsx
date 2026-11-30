@@ -40,6 +40,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [qpDiff, setQpDiff] = useState<BotDifficulty>('MEDIUM');
   const [qpBet, setQpBet] = useState(250);
   const [qpRounds, setQpRounds] = useState(3);
+  const [qpKatlamali, setQpKatlamali] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Create Room state
@@ -49,6 +50,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [createRounds, setCreateRounds] = useState(3);
   const [createDiff, setCreateDiff] = useState<BotDifficulty>('MEDIUM');
   const [autoStart, setAutoStart] = useState(true);
+  const [createKatlamali, setCreateKatlamali] = useState(false);
 
   // Join by code
   const [joinCode, setJoinCode] = useState('');
@@ -74,7 +76,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const handleQuickPlay = async () => {
     setBusy(true);
     try {
-      const view = await api.quickPlay(user.username, user.avatar, qpDiff, qpBet, qpRounds);
+      const view = await api.quickPlay(user.username, user.avatar, qpDiff, qpBet, qpRounds, qpKatlamali);
       onEnterRoom(view);
     } catch (e) {
       onNotify(e instanceof Error ? e.message : 'Masa başlatılamadı.', 'error');
@@ -96,6 +98,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         maxRounds: createRounds,
         botDifficulty: createDiff,
         autoStartWithBots: autoStart,
+        katlamali: createKatlamali,
       });
       onEnterRoom(view);
     } catch (e) {
@@ -169,13 +172,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               Beklemeden anında masaya otur. 106 taş, gösterge, sahte okey, 101 açılış, 5 çift açma, taş işleme ve stratejik yapay zekâ botları hazır.
             </p>
 
-            <div className="form-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+            <div className="form-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
               <div className="form-field">
                 <label htmlFor="qp-diff">Bot Seviyesi</label>
                 <select id="qp-diff" className="select" value={qpDiff} onChange={(e) => setQpDiff(e.target.value as BotDifficulty)}>
                   <option value="EASY">Kolay</option>
                   <option value="MEDIUM">Orta</option>
                   <option value="HARD">Zor (Usta)</option>
+                </select>
+              </div>
+              <div className="form-field">
+                <label htmlFor="qp-mode">Oyun Modu</label>
+                <select id="qp-mode" className="select" value={qpKatlamali ? 'katlamali' : 'katlamasiz'} onChange={(e) => setQpKatlamali(e.target.value === 'katlamali')}>
+                  <option value="katlamasiz">Katlamasız</option>
+                  <option value="katlamali">Katlamalı</option>
                 </select>
               </div>
               <div className="form-field">
@@ -219,11 +229,17 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   />
                 </div>
                 <div className="form-field">
-                  <label htmlFor="create-room-type">Oda Türü</label>
-                  <select id="create-room-type" className="select" value={privateRoom ? 'private' : 'public'} onChange={(e) => setPrivateRoom(e.target.value === 'private')}>
-                    <option value="public">Herkese Açık Masa</option>
-                    <option value="private">Özel Oda (Sadece Kodla)</option>
-                  </select>
+                  <label htmlFor="create-room-type">Oda Türü &amp; Mod</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <select id="create-room-type" className="select" value={privateRoom ? 'private' : 'public'} onChange={(e) => setPrivateRoom(e.target.value === 'private')}>
+                      <option value="public">Herkese Açık</option>
+                      <option value="private">Özel (Kodla)</option>
+                    </select>
+                    <select id="create-katlamali" className="select" value={createKatlamali ? 'katlamali' : 'katlamasiz'} onChange={(e) => setCreateKatlamali(e.target.value === 'katlamali')}>
+                      <option value="katlamasiz">Katlamasız</option>
+                      <option value="katlamali">Katlamalı</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="form-field">
                   <label htmlFor="create-bet">Bahis &amp; El</label>
@@ -302,6 +318,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     <strong>{r.roomName}</strong>
                     <div className="room-meta">
                       <span>Kod: {r.roomCode}</span>
+                      <span>• {r.katlamali ? 'Katlamalı' : 'Katlamasız'}</span>
                       <span>• {r.betAmount} Çip</span>
                       <span>• {r.humanCount}/4 Oyuncu</span>
                     </div>

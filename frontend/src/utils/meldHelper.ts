@@ -107,12 +107,6 @@ export function previewMeldPoints(
     for (let s = 1; s + len - 1 <= 13; s++) {
       trySeq(Array.from({ length: len }, (_, i) => s + i));
     }
-    if (len <= 13 && 15 - len >= 2) {
-      const start = 15 - len;
-      const seq = Array.from({ length: 13 - start + 1 }, (_, i) => start + i);
-      seq.push(1);
-      trySeq(seq);
-    }
   }
 
   return best;
@@ -141,27 +135,12 @@ function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][]
 
   const colors: TileColor[] = ['RED', 'BLACK', 'BLUE', 'YELLOW'];
   for (const c of colors) {
-    for (let s = 1; s <= 12; s++) {
+    for (let s = 1; s <= 11; s++) {
       const seq: Tile[] = [];
       for (let n = s; n <= 13; n++) {
         if (!byCN[c][n]) break;
         seq.push(byCN[c][n][0]);
         if (seq.length >= 3) addC([...seq]);
-      }
-      if (s <= 12 && byCN[c][13] && byCN[c][1]) {
-        const w: Tile[] = [];
-        let ok = true;
-        for (let n = s; n <= 13; n++) {
-          if (!byCN[c][n]) {
-            ok = false;
-            break;
-          }
-          w.push(byCN[c][n][0]);
-        }
-        if (ok) {
-          w.push(byCN[c][1][0]);
-          if (w.length >= 3) addC(w);
-        }
       }
     }
   }
@@ -482,7 +461,9 @@ export function analyzeHandForOpening(
   rackSlots: (number | null)[],
   hand: Tile[],
   oc: TileColor,
-  on: number
+  on: number,
+  minOpenPoints = 101,
+  minOpenPairs = 5
 ): HandOpeningAnalysis {
   const tileById = new Map<number, Tile>();
   for (const t of hand) tileById.set(t.id, t);
@@ -527,11 +508,11 @@ export function analyzeHandForOpening(
   }
   const autoPairs = findBestPairsForRack(hand, oc, on);
 
-  // Prefer player's arranged rack melds if they already reach >= 101 or match/beat auto
-  const chosenMelds = rackMeldPoints >= 101 || rackMeldPoints >= autoMeldPoints ? rackMelds : autoMelds;
-  const chosenMeldPoints = rackMeldPoints >= 101 || rackMeldPoints >= autoMeldPoints ? rackMeldPoints : autoMeldPoints;
+  // Prefer player's arranged rack melds if they already meet threshold or match/beat auto
+  const chosenMelds = rackMeldPoints >= minOpenPoints || rackMeldPoints >= autoMeldPoints ? rackMelds : autoMelds;
+  const chosenMeldPoints = rackMeldPoints >= minOpenPoints || rackMeldPoints >= autoMeldPoints ? rackMeldPoints : autoMeldPoints;
 
-  const chosenPairs = rackPairs.length >= 5 || rackPairs.length >= autoPairs.length ? rackPairs : autoPairs;
+  const chosenPairs = rackPairs.length >= minOpenPairs || rackPairs.length >= autoPairs.length ? rackPairs : autoPairs;
 
   const rackMeldTileIds = new Set<number>();
   for (const m of chosenMelds) {

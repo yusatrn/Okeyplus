@@ -69,30 +69,31 @@ public class BotAI {
         int prevSeat = state.getPreviousSeat(seat);
         Tile prevDiscard = state.getPlayer(prevSeat).peekLastDiscard();
 
-        if (prevDiscard != null && diff != BotDifficulty.EASY) {
+        if (prevDiscard != null
+                && !prevDiscard.isOkey(state.getOkeyColor(), state.getOkeyNumber())
+                && diff != BotDifficulty.EASY) {
             boolean shouldTake = false;
             if (bot.isOpened()) {
-                // Take if it can immediately lay off onto a table meld or is an Okey
-                if (prevDiscard.isOkey(state.getOkeyColor(), state.getOkeyNumber())) {
-                    shouldTake = true;
-                } else {
-                    for (Meld m : state.getTableMelds()) {
-                        if (MeldValidator.validateLayOff(m, prevDiscard, state.getOkeyColor(), state.getOkeyNumber()).valid()) {
-                            shouldTake = true;
-                            break;
-                        }
+                for (Meld m : state.getTableMelds()) {
+                    if (MeldValidator.validateLayOff(m, prevDiscard, state.getOkeyColor(), state.getOkeyNumber()).valid()) {
+                        shouldTake = true;
+                        break;
                     }
                 }
             } else {
-                // Not opened yet: only take if adding prevDiscard allows us to open >= 101 (or >= 5 pairs)
+                // Not opened yet: only take if prevDiscard is ACTUALLY USED in an opening >= minOpenPoints (or >= minOpenPairs)
                 List<Tile> simulated = new ArrayList<>(bot.getHand());
                 simulated.add(prevDiscard);
                 MeldPlan plan = findBestMeldPlan(simulated, state.getOkeyColor(), state.getOkeyNumber(), diff == BotDifficulty.HARD);
-                if (plan.totalPoints() >= OkeyGameEngine.MIN_OPEN_POINTS) {
+                boolean usesTakenInMelds = plan.melds().stream().flatMap(List::stream)
+                        .anyMatch(t -> t.getId() == prevDiscard.getId());
+                if (plan.totalPoints() >= state.getMinOpenPoints() && usesTakenInMelds) {
                     shouldTake = true;
                 } else {
                     List<List<Tile>> pairs = findBestPairs(simulated, state.getOkeyColor(), state.getOkeyNumber());
-                    if (pairs.size() >= OkeyGameEngine.MIN_OPEN_PAIRS) {
+                    boolean usesTakenInPairs = pairs.stream().flatMap(List::stream)
+                            .anyMatch(t -> t.getId() == prevDiscard.getId());
+                    if (pairs.size() >= state.getMinOpenPairs() && usesTakenInPairs) {
                         shouldTake = true;
                     }
                 }
@@ -112,15 +113,19 @@ public class BotAI {
         int okeyNumber = state.getOkeyNumber();
 
         if (!bot.isOpened()) {
-            // Try opening with runs/groups >= 101
-            // Hard bots first try opening WITHOUT spending an Okey if possible
+            int requiredPoints = state.getMinOpenPoints();
+            int requiredPairs = Math.max(state.getMinOpenPairs(), diff == BotDifficulty.EASY ? 6 : OkeyGameEngine.MIN_OPEN_PAIRS);
+            Tile mustUse = state.isMustOpenBecauseTookDiscard() ? state.getTakenDiscardTile() : null;
+
             MeldPlan plan = null;
             if (diff == BotDifficulty.HARD) {
                 List<Tile> withoutOkeys = bot.getHand().stream()
                         .filter(t -> !t.isOkey(okeyColor, okeyNumber))
                         .toList();
                 MeldPlan noOkeyPlan = findBestMeldPlan(withoutOkeys, okeyColor, okeyNumber, true);
-                if (noOkeyPlan.totalPoints() >= OkeyGameEngine.MIN_OPEN_POINTS) {
+                boolean okMustUse = mustUse == null || noOkeyPlan.melds().stream().flatMap(List::stream)
+                        .anyMatch(t -> t.getId() == mustUse.getId());
+                if (noOkeyPlan.totalPoints() >= requiredPoints && okMustUse) {
                     plan = noOkeyPlan;
                 }
             }
@@ -128,15 +133,18 @@ public class BotAI {
                 plan = findBestMeldPlan(bot.getHand(), okeyColor, okeyNumber, diff != BotDifficulty.EASY);
             }
 
-            if (plan.totalPoints() >= OkeyGameEngine.MIN_OPEN_POINTS) {
+            boolean planUsesMust = mustUse == null || plan.melds().stream().flatMap(List::stream)
+                    .anyMatch(t -> t.getId() == mustUse.getId());
+
+            if (plan.totalPoints() >= requiredPoints && planUsesMust) {
                 List<List<Integer>> groups = toIdGroups(plan.melds());
                 engine.openMelds(state, seat, groups);
                 if (state.getPhase() != TurnPhase.PLAY_OR_DISCARD) return;
             } else {
-                // Try opening by pairs (>= 5 pairs)
                 List<List<Tile>> pairs = findBestPairs(bot.getHand(), okeyColor, okeyNumber);
-                int minPairs = (diff == BotDifficulty.EASY) ? 6 : OkeyGameEngine.MIN_OPEN_PAIRS;
-                if (pairs.size() >= minPairs) {
+                boolean pairsUseMust = mustUse == null || pairs.stream().flatMap(List::stream)
+                        .anyMatch(t -> t.getId() == mustUse.getId());
+                if (pairs.size() >= requiredPairs && pairsUseMust) {
                     engine.openPairs(state, seat, toIdGroups(pairs));
                     if (state.getPhase() != TurnPhase.PLAY_OR_DISCARD) return;
                 }
@@ -222,14 +230,18 @@ public class BotAI {
         }
 
         if (diff == BotDifficulty.EASY) {
-            // Easy: pick randomly among non-meld tiles
+            // Easy: pick randomly among non-meld, non-işlek tiles
             MeldPlan currentMelds = findBestMeldPlan(hand, okeyColor, okeyNumber, false);
             Set<Integer> meldIds = new HashSet<>();
             for (List<Tile> m : currentMelds.melds()) {
                 for (Tile t : m) meldIds.add(t.getId());
             }
-            List<Tile> loose = candidates.stream().filter(t -> !meldIds.contains(t.getId())).toList();
-            List<Tile> pool = loose.isEmpty() ? candidates : loose;
+            List<Tile> safe = candidates.stream()
+                    .filter(t -> !OkeyGameEngine.isPlayableOnTable(state, t))
+                    .toList();
+            List<Tile> basePool = safe.isEmpty() ? candidates : safe;
+            List<Tile> loose = basePool.stream().filter(t -> !meldIds.contains(t.getId())).toList();
+            List<Tile> pool = loose.isEmpty() ? basePool : loose;
             return pool.get(rng.nextInt(pool.size()));
         }
 
@@ -239,9 +251,6 @@ public class BotAI {
         for (List<Tile> m : currentMelds.melds()) {
             for (Tile t : m) meldIds.add(t.getId());
         }
-
-        int nextSeat = state.getNextSeat(seat);
-        PlayerState nextPlayer = state.getPlayer(nextSeat);
 
         Tile bestDiscard = candidates.get(0);
         double lowestKeepScore = Double.MAX_VALUE;
@@ -274,14 +283,9 @@ public class BotAI {
                 keepScore += n * 0.6;
             }
 
-            // HARD: avoid discarding a tile that can be immediately laid off on the table by the next player
-            if (diff == BotDifficulty.HARD && nextPlayer.isOpened()) {
-                for (Meld m : state.getTableMelds()) {
-                    if (MeldValidator.validateLayOff(m, t, okeyColor, okeyNumber).valid()) {
-                        keepScore += 45; // Penalize discarding useful lay-off tiles
-                        break;
-                    }
-                }
+            // Avoid discarding işlek tiles (+101 penalty in official 101 Okey!)
+            if (OkeyGameEngine.isPlayableOnTable(state, t)) {
+                keepScore += 500;
             }
 
             if (keepScore < lowestKeepScore) {
@@ -312,7 +316,7 @@ public class BotAI {
 
         List<CandidateMeld> candidates = new ArrayList<>();
 
-        // 1. Generate all valid RUN candidates (without Okeys)
+        // 1. Generate all valid RUN candidates (strictly 1..13, NO 12-13-1 in 101 Okey)
         Map<TileColor, Map<Integer, List<Tile>>> byColorNum = new EnumMap<>(TileColor.class);
         for (TileColor c : TileColor.values()) {
             byColorNum.put(c, new HashMap<>());
@@ -325,7 +329,7 @@ public class BotAI {
 
         for (TileColor c : TileColor.values()) {
             Map<Integer, List<Tile>> numMap = byColorNum.get(c);
-            for (int start = 1; start <= 12; start++) {
+            for (int start = 1; start <= 11; start++) {
                 List<Tile> seq = new ArrayList<>();
                 for (int n = start; n <= 13; n++) {
                     List<Tile> bucket = numMap.get(n);
@@ -333,25 +337,6 @@ public class BotAI {
                     seq.add(bucket.get(0));
                     if (seq.size() >= 3) {
                         addValidatedCandidate(candidates, seq, okeyColor, okeyNumber);
-                    }
-                }
-                // Check 12-13-1 wrap
-                if (start <= 12 && numMap.containsKey(13) && numMap.containsKey(1)) {
-                    boolean allPresent = true;
-                    List<Tile> wrap = new ArrayList<>();
-                    for (int n = start; n <= 13; n++) {
-                        List<Tile> b = numMap.get(n);
-                        if (b == null || b.isEmpty()) {
-                            allPresent = false;
-                            break;
-                        }
-                        wrap.add(b.get(0));
-                    }
-                    if (allPresent) {
-                        wrap.add(numMap.get(1).get(0));
-                        if (wrap.size() >= 3 && wrap.size() <= 13) {
-                            addValidatedCandidate(candidates, wrap, okeyColor, okeyNumber);
-                        }
                     }
                 }
             }

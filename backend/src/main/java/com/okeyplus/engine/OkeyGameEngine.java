@@ -3,8 +3,14 @@ package com.okeyplus.engine;
 import java.util.*;
 
 /**
- * Pure, server-authoritative 101 Okey game engine.
- * Enforces every rule of classic Turkish 101 Okey and prevents illegal or spoofed moves.
+ * Pure, server-authoritative official Turkish 101 Okey game engine.
+ * Enforces:
+ * - 106 tiles, 22 to random starter (rotates each round), 21 to others
+ * - Runs strictly 1..13 (NO 12-13-1 wrap), Groups 3-4 distinct colors, Pairs 2 identical
+ * - Minimum 101 points (or 5 pairs) to open, with optional Katlamalı progressive thresholds
+ * - Taking side discard requires using that tile in the opened meld (returning gives +101 penalty); cannot pick up discarded Okey
+ * - +101 penalty for discarding an işlek (lay-offable) tile or mid-game Okey
+ * - Full classic 101 finish types (NORMAL, OKEY_DISCARD, PAIR_FINISH, ELDEN_FINISH, ELDEN_OKEY_FINISH, PAIR_OKEY_FINISH)
  */
 public class OkeyGameEngine {
 
@@ -53,6 +59,8 @@ public class OkeyGameEngine {
         state.setRoundNumber(state.getRoundNumber() + 1);
         state.setTurnNumber(1);
         state.getTableMelds().clear();
+        state.setMinOpenPoints(MIN_OPEN_POINTS);
+        state.setMinOpenPairs(MIN_OPEN_PAIRS);
         state.setTakenDiscardTile(null);
         state.setTakenDiscardFromSeat(-1);
         state.setMustOpenBecauseTookDiscard(false);
@@ -65,7 +73,6 @@ public class OkeyGameEngine {
         List<Tile> deck = createFullDeck();
         Collections.shuffle(deck, rng);
 
-        // Select indicator tile (must be a normal tile, not a fake joker)
         Tile indicator = null;
         for (int i = 0; i < deck.size(); i++) {
             if (!deck.get(i).isFakeJoker()) {
@@ -85,7 +92,6 @@ public class OkeyGameEngine {
         state.setDealerSeat(starterSeat);
         state.setCurrentSeat(starterSeat);
 
-        // Deal 22 tiles to starter, 21 tiles to other 3 players
         for (int s = 0; s < 4; s++) {
             int count = (s == starterSeat) ? 22 : 21;
             List<Tile> hand = state.getPlayer(s).getHand();
@@ -128,9 +134,11 @@ public class OkeyGameEngine {
     }
 
     /**
-     * Takes the last discarded tile from the previous player (counter-clockwise neighbor).
-     * In classic 101 Okey, if the player has not opened yet, taking the discard requires opening this turn
-     * (or returning the discard before opening).
+     * Takes the last discarded tile from the previous player (left neighbor).
+     * Official 101 rules:
+     * - Picking up a discarded Okey from the side pile is prohibited.
+     * - If the player has not opened yet, taking the side tile requires using that exact tile
+     *   in the melds/pairs opened this turn (returning it without opening incurs +101 penalty).
      */
     public Tile drawFromDiscard(GameState state, int seat) {
         assertTurnAndPhase(state, seat, TurnPhase.DRAW);
@@ -139,6 +147,11 @@ public class OkeyGameEngine {
         PlayerState prevPlayer = state.getPlayer(prevSeat);
         if (prevPlayer.getDiscardPile().isEmpty()) {
             throw new IllegalStateException("Önceki oyuncunun attığı taş bulunmuyor.");
+        }
+
+        Tile topDiscard = prevPlayer.peekLastDiscard();
+        if (topDiscard.isOkey(state.getOkeyColor(), state.getOkeyNumber())) {
+            throw new IllegalStateException("101 Okey kuralı gereği yerden atılmış Okey taşı alınamaz.");
         }
 
         Tile taken = prevPlayer.getDiscardPile().remove(prevPlayer.getDiscardPile().size() - 1);
@@ -155,8 +168,8 @@ public class OkeyGameEngine {
     }
 
     /**
-     * Returns a previously taken discard back to the previous player's discard pile if the player
-     * changed their mind before opening.
+     * Returns a previously taken discard back to the previous player's discard pile.
+     * Official 101 rule: taking the side tile without being able to open incurs a +101 penalty.
      */
     public void returnTakenDiscard(GameState state, int seat) {
         assertTurnAndPhase(state, seat, TurnPhase.PLAY_OR_DISCARD);
@@ -170,15 +183,20 @@ public class OkeyGameEngine {
         }
 
         state.getPlayer(state.getTakenDiscardFromSeat()).getDiscardPile().add(taken);
+        if (state.isMustOpenBecauseTookDiscard()) {
+            player.addInRoundPenalty(ScoringEngine.RULE_VIOLATION_PENALTY);
+            state.addLog(player.getUsername() + " yan taşı alıp el açamadığı için +101 ceza yedi!");
+        } else {
+            state.addLog(player.getUsername() + " aldığı yan taşı geri koydu.");
+        }
         state.setTakenDiscardTile(null);
         state.setTakenDiscardFromSeat(-1);
         state.setMustOpenBecauseTookDiscard(false);
         state.setPhase(TurnPhase.DRAW);
-        state.addLog(player.getUsername() + " aldığı yan taşı geri koydu.");
     }
 
     /**
-     * Opens the player's hand with Runs/Groups (requires total >= 101 on first open)
+     * Opens the player's hand with Runs/Groups (requires >= minOpenPoints on first open)
      * or adds additional Runs/Groups to the table if already opened.
      */
     public List<Meld> openMelds(GameState state, int seat, List<List<Integer>> meldTileIdGroups) {
@@ -216,12 +234,18 @@ public class OkeyGameEngine {
         }
 
         boolean firstOpen = !player.isOpened();
-        if (firstOpen && totalPoints < MIN_OPEN_POINTS) {
+        int requiredPoints = state.getMinOpenPoints();
+        if (firstOpen && totalPoints < requiredPoints) {
             throw new IllegalArgumentException(
-                    "El açmak için perlerin toplamı en az 101 olmalıdır (Şu anki toplam: " + totalPoints + ").");
+                    "El açmak için perlerin toplamı en az " + requiredPoints + " olmalıdır (Şu anki toplam: " + totalPoints + ").");
         }
 
-        // Apply state transition
+        // Official 101 rule: if you took the side discard before opening, you MUST use it in the opened melds
+        if (state.isMustOpenBecauseTookDiscard() && state.getTakenDiscardTile() != null
+                && !usedIds.contains(state.getTakenDiscardTile().getId())) {
+            throw new IllegalArgumentException("Yandan aldığınız taşı açtığınız perlerden birinde kullanmalısınız.");
+        }
+
         List<Meld> createdMelds = new ArrayList<>();
         for (MeldValidator.ValidationResult res : validated) {
             String meldId = "M-" + state.getRoundNumber() + "-" + (state.getTableMelds().size() + 1) + "-" + UUID.randomUUID().toString().substring(0, 4);
@@ -239,13 +263,15 @@ public class OkeyGameEngine {
             player.setOpenedTurnNumber(state.getTurnNumber());
             player.setOpenPoints(totalPoints);
             state.setMustOpenBecauseTookDiscard(false);
+            if (state.isKatlamali()) {
+                state.setMinOpenPoints(Math.max(state.getMinOpenPoints(), totalPoints + 1));
+            }
             state.addLog(player.getUsername() + " " + totalPoints + " puanla el açtı!");
         } else {
             player.setOpenPoints(player.getOpenPoints() + totalPoints);
             state.addLog(player.getUsername() + " masaya " + createdMelds.size() + " yeni per indirdi (+" + totalPoints + " puan).");
         }
 
-        // Check immediate finish if hand became completely empty
         if (player.getHand().isEmpty()) {
             FinishType finishType = (player.getOpenedTurnNumber() == state.getTurnNumber())
                     ? FinishType.ELDEN_FINISH
@@ -257,8 +283,8 @@ public class OkeyGameEngine {
     }
 
     /**
-     * Opens the player's hand by Pairs (Çift Açma - requires at least 5 valid pairs on first open)
-     * or places additional pairs if already opened by pairs.
+     * Opens the player's hand by Pairs (requires >= minOpenPairs on first open)
+     * or places additional pairs if already opened.
      */
     public List<Meld> openPairs(GameState state, int seat, List<List<Integer>> pairTileIdGroups) {
         assertTurnAndPhase(state, seat, TurnPhase.PLAY_OR_DISCARD);
@@ -268,9 +294,10 @@ public class OkeyGameEngine {
 
         PlayerState player = state.getPlayer(seat);
         boolean firstOpen = !player.isOpened();
-        if (firstOpen && pairTileIdGroups.size() < MIN_OPEN_PAIRS) {
+        int requiredPairs = state.getMinOpenPairs();
+        if (firstOpen && pairTileIdGroups.size() < requiredPairs) {
             throw new IllegalArgumentException(
-                    "Çift açmak için en az 5 çift gereklidir (Seçilen: " + pairTileIdGroups.size() + ").");
+                    "Çift açmak için en az " + requiredPairs + " çift gereklidir (Seçilen: " + pairTileIdGroups.size() + ").");
         }
 
         Map<Integer, Tile> handMap = indexHand(player);
@@ -297,6 +324,11 @@ public class OkeyGameEngine {
             validated.add(res);
         }
 
+        if (state.isMustOpenBecauseTookDiscard() && state.getTakenDiscardTile() != null
+                && !usedIds.contains(state.getTakenDiscardTile().getId())) {
+            throw new IllegalArgumentException("Yandan aldığınız taşı açtığınız çiftlerden birinde kullanmalısınız.");
+        }
+
         List<Meld> created = new ArrayList<>();
         for (MeldValidator.ValidationResult res : validated) {
             String meldId = "P-" + state.getRoundNumber() + "-" + (state.getTableMelds().size() + 1) + "-" + UUID.randomUUID().toString().substring(0, 4);
@@ -313,6 +345,9 @@ public class OkeyGameEngine {
             player.setOpenedByPairs(true);
             player.setOpenedTurnNumber(state.getTurnNumber());
             state.setMustOpenBecauseTookDiscard(false);
+            if (state.isKatlamali()) {
+                state.setMinOpenPairs(Math.max(state.getMinOpenPairs(), validated.size() + 1));
+            }
             state.addLog(player.getUsername() + " " + validated.size() + " çiftle el açtı!");
         } else {
             state.addLog(player.getUsername() + " masaya " + validated.size() + " yeni çift indirdi.");
@@ -327,6 +362,7 @@ public class OkeyGameEngine {
 
     /**
      * Lays off a single tile from an opened player's hand onto an existing RUN or GROUP meld on the table.
+     * Official 101 Okey Plus rule: any opened player (whether opened by runs/groups OR pairs) can lay off onto runs/groups!
      */
     public Meld layOffTile(GameState state, int seat, int tileId, String targetMeldId) {
         assertTurnAndPhase(state, seat, TurnPhase.PLAY_OR_DISCARD);
@@ -390,7 +426,27 @@ public class OkeyGameEngine {
     }
 
     /**
-     * Discards a tile to end the player's turn. If this empties the player's hand, the round ends immediately.
+     * Returns true if the given tile can be legally laid off onto ANY open RUN/GROUP meld on the table (işlek taş).
+     */
+    public static boolean isPlayableOnTable(GameState state, Tile tile) {
+        if (tile == null || state.getTableMelds().isEmpty()) return false;
+        if (tile.isOkey(state.getOkeyColor(), state.getOkeyNumber())) return false;
+        for (Meld m : state.getTableMelds()) {
+            if (m.getType() != MeldType.PAIR
+                    && MeldValidator.validateLayOff(m, tile, state.getOkeyColor(), state.getOkeyNumber()).valid()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Discards a tile to end the player's turn.
+     * Official 101 Okey rules enforced:
+     * - If this empties the hand: finishes the round (supports NORMAL, OKEY_DISCARD, PAIR_FINISH, ELDEN_FINISH, ELDEN_OKEY_FINISH, PAIR_OKEY_FINISH).
+     * - If NOT finishing:
+     *   - Discarding an Okey mid-game incurs +101 penalty.
+     *   - Discarding an işlek tile (playable onto an open table meld) incurs +101 penalty.
      */
     public Tile discardTile(GameState state, int seat, int tileId) {
         assertTurnAndPhase(state, seat, TurnPhase.PLAY_OR_DISCARD);
@@ -404,13 +460,16 @@ public class OkeyGameEngine {
         player.getHand().remove(tile);
         player.getDiscardPile().add(tile);
 
+        boolean discardedOkey = tile.isOkey(state.getOkeyColor(), state.getOkeyNumber());
+
         // Did the player finish their hand?
         if (player.getHand().isEmpty()) {
-            boolean discardedOkey = tile.isOkey(state.getOkeyColor(), state.getOkeyNumber());
             boolean elden = player.isOpened() && player.getOpenedTurnNumber() == state.getTurnNumber();
             FinishType finishType;
             if (elden && discardedOkey) {
                 finishType = FinishType.ELDEN_OKEY_FINISH;
+            } else if (player.isOpenedByPairs() && discardedOkey) {
+                finishType = FinishType.PAIR_OKEY_FINISH;
             } else if (discardedOkey) {
                 finishType = FinishType.OKEY_DISCARD;
             } else if (player.isOpenedByPairs()) {
@@ -424,7 +483,16 @@ public class OkeyGameEngine {
             return tile;
         }
 
-        // Advance turn clockwise
+        // Mid-game +101 penalty checks (official 101 Okey rules)
+        if (discardedOkey) {
+            player.addInRoundPenalty(ScoringEngine.RULE_VIOLATION_PENALTY);
+            state.addLog(player.getUsername() + " oyun ortasında Okey attığı için +101 ceza yedi!");
+        } else if (isPlayableOnTable(state, tile)) {
+            player.addInRoundPenalty(ScoringEngine.RULE_VIOLATION_PENALTY);
+            state.addLog(player.getUsername() + " işlek taş attığı için +101 ceza yedi!");
+        }
+
+        // Advance turn (right-to-left in UI)
         state.setTakenDiscardTile(null);
         state.setTakenDiscardFromSeat(-1);
         state.setMustOpenBecauseTookDiscard(false);
@@ -451,7 +519,7 @@ public class OkeyGameEngine {
         if (state.getPhase() == TurnPhase.DRAW) {
             drawFromDeck(state, seat);
             if (state.getPhase() != TurnPhase.PLAY_OR_DISCARD) {
-                return; // deck empty ended the round
+                return;
             }
         }
 
@@ -463,11 +531,14 @@ public class OkeyGameEngine {
             }
         }
 
-        // Discard highest value non-okey tile (or last tile if only okeys remain)
+        // Prefer discarding a safe non-Okey, non-işlek tile
         Tile toDiscard = player.getHand().stream()
-                .filter(t -> !t.isOkey(state.getOkeyColor(), state.getOkeyNumber()))
+                .filter(t -> !t.isOkey(state.getOkeyColor(), state.getOkeyNumber()) && !isPlayableOnTable(state, t))
                 .max(Comparator.comparingInt(t -> t.effectiveNumber(state.getOkeyNumber())))
-                .orElse(player.getHand().get(0));
+                .orElseGet(() -> player.getHand().stream()
+                        .filter(t -> !t.isOkey(state.getOkeyColor(), state.getOkeyNumber()))
+                        .max(Comparator.comparingInt(t -> t.effectiveNumber(state.getOkeyNumber())))
+                        .orElse(player.getHand().get(0)));
 
         state.addLog(player.getUsername() + " süresi dolduğu için otomatik taş attı.");
         discardTile(state, seat, toDiscard.getId());
