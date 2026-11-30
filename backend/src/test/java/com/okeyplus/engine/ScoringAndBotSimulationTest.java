@@ -90,4 +90,34 @@ class ScoringAndBotSimulationTest {
         }
         assertEquals(3, state.getRoundHistory().size());
     }
+
+    @Test
+    void findBestMeldPlanUsesBothOkeysWhenHoldingTwoOkeys() {
+        TileColor okeyColor = TileColor.BLUE;
+        int okeyNum = 7;
+
+        // Hand has TWO Okeys (BLUE 7 #1 and #2) plus two 2-tile pairs for separate melds
+        // RED 11 + RED 12 + Okey1 = 36 (11-12-13), BLACK 10 + BLACK 11 + Okey2 = 33 (10-11-12) -> total 69
+        List<Tile> handTwoSeparate = List.of(
+                Tile.normal(1, TileColor.RED, 11),
+                Tile.normal(2, TileColor.RED, 12),
+                Tile.normal(3, TileColor.BLACK, 10),
+                Tile.normal(4, TileColor.BLACK, 11),
+                Tile.normal(50, TileColor.BLUE, 7), // Okey 1
+                Tile.normal(51, TileColor.BLUE, 7)  // Okey 2
+        );
+        BotAI.MeldPlan plan = BotAI.findBestMeldPlan(handTwoSeparate, okeyColor, okeyNum, true);
+        assertEquals(2, plan.melds().size());
+        assertEquals(69, plan.totalPoints());
+
+        // Hand has single YELLOW 13 + TWO Okeys -> 13-13-13 = 39 points
+        List<Tile> handSinglePlusTwoOkeys = List.of(
+                Tile.normal(10, TileColor.YELLOW, 13),
+                Tile.normal(50, TileColor.BLUE, 7),
+                Tile.normal(51, TileColor.BLUE, 7)
+        );
+        BotAI.MeldPlan twoOkeyMeld = BotAI.findBestMeldPlan(handSinglePlusTwoOkeys, okeyColor, okeyNum, true);
+        assertEquals(1, twoOkeyMeld.melds().size());
+        assertEquals(39, twoOkeyMeld.totalPoints());
+    }
 }

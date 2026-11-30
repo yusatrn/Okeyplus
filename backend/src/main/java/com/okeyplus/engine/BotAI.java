@@ -366,34 +366,95 @@ public class BotAI {
             }
         }
 
-        // 3. If Okeys are available and allowed, generate 1-Okey augmented runs and groups
+        // 3. If Okeys are available and allowed, generate 1-Okey augmented runs & groups for EVERY Okey in hand
         if (useOkeys && !okeys.isEmpty()) {
-            Tile okey1 = okeys.get(0);
-            // 2-tile runs + 1 Okey
-            for (TileColor c : TileColor.values()) {
-                Map<Integer, List<Tile>> numMap = byColorNum.get(c);
-                for (int n = 1; n <= 12; n++) {
-                    if (numMap.containsKey(n) && numMap.containsKey(n + 1)) {
-                        addValidatedCandidate(candidates, List.of(numMap.get(n).get(0), numMap.get(n + 1).get(0), okey1), okeyColor, okeyNumber);
+            for (Tile ok : okeys) {
+                // Runs of length 3..6 with exactly 1 gap filled by `ok`
+                for (TileColor c : TileColor.values()) {
+                    Map<Integer, List<Tile>> numMap = byColorNum.get(c);
+                    for (int s = 1; s <= 11; s++) {
+                        List<Tile> present = new ArrayList<>();
+                        int missing = 0;
+                        for (int n = s; n <= Math.min(13, s + 5); n++) {
+                            List<Tile> bucket = numMap.get(n);
+                            if (bucket != null && !bucket.isEmpty()) {
+                                present.add(bucket.get(0));
+                            } else {
+                                missing++;
+                                if (missing > 1) break;
+                            }
+                            int len = n - s + 1;
+                            if (len >= 3 && missing == 1 && present.size() == len - 1) {
+                                List<Tile> cand = new ArrayList<>(present);
+                                cand.add(ok);
+                                addValidatedCandidate(candidates, cand, okeyColor, okeyNumber);
+                            }
+                        }
                     }
-                    if (n <= 11 && numMap.containsKey(n) && numMap.containsKey(n + 2)) {
-                        addValidatedCandidate(candidates, List.of(numMap.get(n).get(0), numMap.get(n + 2).get(0), okey1), okeyColor, okeyNumber);
+                }
+                // Groups of 2+1 Okey (size 3) or 3+1 Okey (size 4)
+                for (int num = 1; num <= 13; num++) {
+                    List<Tile> distinctColors = new ArrayList<>();
+                    for (TileColor c : TileColor.values()) {
+                        List<Tile> bucket = byColorNum.get(c).get(num);
+                        if (bucket != null && !bucket.isEmpty()) {
+                            distinctColors.add(bucket.get(0));
+                        }
+                    }
+                    if (distinctColors.size() >= 2) {
+                        for (int i = 0; i < distinctColors.size(); i++) {
+                            for (int j = i + 1; j < distinctColors.size(); j++) {
+                                addValidatedCandidate(candidates, List.of(distinctColors.get(i), distinctColors.get(j), ok), okeyColor, okeyNumber);
+                            }
+                        }
+                    }
+                    if (distinctColors.size() == 3) {
+                        addValidatedCandidate(candidates, List.of(distinctColors.get(0), distinctColors.get(1), distinctColors.get(2), ok), okeyColor, okeyNumber);
                     }
                 }
             }
-            // 2-tile groups + 1 Okey
-            for (int num = 1; num <= 13; num++) {
-                List<Tile> distinctColors = new ArrayList<>();
-                for (TileColor c : TileColor.values()) {
-                    List<Tile> bucket = byColorNum.get(c).get(num);
-                    if (bucket != null && !bucket.isEmpty()) {
-                        distinctColors.add(bucket.get(0));
-                    }
+
+            // 4. 2-Okey combinations when holding both Okeys
+            if (okeys.size() >= 2) {
+                Tile o1 = okeys.get(0);
+                Tile o2 = okeys.get(1);
+                for (Tile t : regulars) {
+                    addValidatedCandidate(candidates, List.of(t, o1, o2), okeyColor, okeyNumber);
                 }
-                if (distinctColors.size() >= 2) {
+                for (int num = 1; num <= 13; num++) {
+                    List<Tile> distinctColors = new ArrayList<>();
+                    for (TileColor c : TileColor.values()) {
+                        List<Tile> bucket = byColorNum.get(c).get(num);
+                        if (bucket != null && !bucket.isEmpty()) {
+                            distinctColors.add(bucket.get(0));
+                        }
+                    }
                     for (int i = 0; i < distinctColors.size(); i++) {
                         for (int j = i + 1; j < distinctColors.size(); j++) {
-                            addValidatedCandidate(candidates, List.of(distinctColors.get(i), distinctColors.get(j), okey1), okeyColor, okeyNumber);
+                            addValidatedCandidate(candidates, List.of(distinctColors.get(i), distinctColors.get(j), o1, o2), okeyColor, okeyNumber);
+                        }
+                    }
+                }
+                for (TileColor c : TileColor.values()) {
+                    Map<Integer, List<Tile>> numMap = byColorNum.get(c);
+                    for (int s = 1; s <= 10; s++) {
+                        List<Tile> present = new ArrayList<>();
+                        int missing = 0;
+                        for (int n = s; n <= Math.min(13, s + 5); n++) {
+                            List<Tile> bucket = numMap.get(n);
+                            if (bucket != null && !bucket.isEmpty()) {
+                                present.add(bucket.get(0));
+                            } else {
+                                missing++;
+                                if (missing > 2) break;
+                            }
+                            int len = n - s + 1;
+                            if (len >= 4 && missing == 2 && present.size() == len - 2) {
+                                List<Tile> cand = new ArrayList<>(present);
+                                cand.add(o1);
+                                cand.add(o2);
+                                addValidatedCandidate(candidates, cand, okeyColor, okeyNumber);
+                            }
                         }
                     }
                 }
@@ -432,7 +493,7 @@ public class BotAI {
             best.bestMelds = new ArrayList<>(current);
         }
         best.nodesVisited++;
-        if (index >= candidates.size() || depth >= 7 || best.nodesVisited > 4000) {
+        if (index >= candidates.size() || depth >= 7 || best.nodesVisited > 6000) {
             return;
         }
 

@@ -113,7 +113,8 @@ export function previewMeldPoints(
 }
 
 /**
- * Finds best disjoint runs/groups in hand for visual SERİ DİZ layout.
+ * Finds best disjoint runs/groups in hand for visual SERİ DİZ layout and live 101 scoring.
+ * Supports 0, 1, or 2 Okeys (using each Okey in separate melds OR both Okeys together).
  */
 function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][] {
   const okeys = hand.filter((t) => isOkeyTile(t, oc, on));
@@ -126,14 +127,23 @@ function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][]
   }
 
   const cands: { tiles: Tile[]; ids: Set<number>; points: number }[] = [];
+  const seenKeys = new Set<string>();
   const addC = (ts: Tile[]) => {
+    const key = ts
+      .map((x) => x.id)
+      .sort((a, b) => a - b)
+      .join(',');
+    if (seenKeys.has(key)) return;
     const v = previewMeldPoints(ts, oc, on);
     if (v.valid && (v.type === 'RUN' || v.type === 'GROUP')) {
+      seenKeys.add(key);
       cands.push({ tiles: v.ordered, ids: new Set(v.ordered.map((x) => x.id)), points: v.points });
     }
   };
 
   const colors: TileColor[] = ['RED', 'BLACK', 'BLUE', 'YELLOW'];
+
+  // 1. Standard runs without Okeys (strictly 1..13)
   for (const c of colors) {
     for (let s = 1; s <= 11; s++) {
       const seq: Tile[] = [];
@@ -145,6 +155,7 @@ function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][]
     }
   }
 
+  // 2. Standard groups without Okeys
   for (let n = 1; n <= 13; n++) {
     const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
     if (ds.length === 3) addC(ds);
@@ -154,18 +165,74 @@ function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][]
     }
   }
 
-  if (okeys.length > 0) {
-    const o1 = okeys[0];
+  // 3. 1-Okey runs & groups for EVERY Okey in hand (supports using 2 Okeys in 2 separate melds!)
+  for (const ok of okeys) {
     for (const c of colors) {
-      for (let n = 1; n <= 12; n++) {
-        if (byCN[c][n] && byCN[c][n + 1]) addC([byCN[c][n][0], byCN[c][n + 1][0], o1]);
-        if (n <= 11 && byCN[c][n] && byCN[c][n + 2]) addC([byCN[c][n][0], byCN[c][n + 2][0], o1]);
+      // Runs of length 3..6 with exactly 1 missing slot filled by `ok`
+      for (let s = 1; s <= 11; s++) {
+        const present: Tile[] = [];
+        let missing = 0;
+        for (let n = s; n <= Math.min(13, s + 5); n++) {
+          if (byCN[c][n]) {
+            present.push(byCN[c][n][0]);
+          } else {
+            missing++;
+            if (missing > 1) break;
+          }
+          const len = n - s + 1;
+          if (len >= 3 && missing === 1 && present.length === len - 1) {
+            addC([...present, ok]);
+          }
+        }
       }
     }
+    // Groups of 2+1 Okey (size 3) or 3+1 Okey (size 4)
     for (let n = 1; n <= 13; n++) {
       const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
       for (let i = 0; i < ds.length; i++) {
-        for (let j = i + 1; j < ds.length; j++) addC([ds[i], ds[j], o1]);
+        for (let j = i + 1; j < ds.length; j++) {
+          addC([ds[i], ds[j], ok]);
+        }
+      }
+      if (ds.length === 3) {
+        addC([ds[0], ds[1], ds[2], ok]);
+      }
+    }
+  }
+
+  // 4. 2-Okey combinations when holding both Okeys
+  if (okeys.length >= 2) {
+    const [o1, o2] = okeys;
+    // Any single regular tile + 2 Okeys -> valid 3-tile group/run (prefer high numbers)
+    for (const t of regs) {
+      addC([t, o1, o2]);
+    }
+    // 2 regular tiles of same number (diff colors) + 2 Okeys -> 4-tile group
+    for (let n = 1; n <= 13; n++) {
+      const ds = colors.map((c) => byCN[c][n]?.[0]).filter((t): t is Tile => Boolean(t));
+      for (let i = 0; i < ds.length; i++) {
+        for (let j = i + 1; j < ds.length; j++) {
+          addC([ds[i], ds[j], o1, o2]);
+        }
+      }
+    }
+    // Runs of length 4..6 with 2 missing slots filled by o1 & o2
+    for (const c of colors) {
+      for (let s = 1; s <= 10; s++) {
+        const present: Tile[] = [];
+        let missing = 0;
+        for (let n = s; n <= Math.min(13, s + 5); n++) {
+          if (byCN[c][n]) {
+            present.push(byCN[c][n][0]);
+          } else {
+            missing++;
+            if (missing > 2) break;
+          }
+          const len = n - s + 1;
+          if (len >= 4 && missing === 2 && present.length === len - 2) {
+            addC([...present, o1, o2]);
+          }
+        }
       }
     }
   }
@@ -181,7 +248,14 @@ function findBestMeldsForRack(hand: Tile[], oc: TileColor, on: number): Tile[][]
       bestPts = pts;
       bestMelds = [...cur];
     }
-    if (++nodes > 2000 || idx >= cands.length || depth >= 7) return;
+    if (++nodes > 6000 || idx >= cands.length || depth >= 7) return;
+
+    // Upper-bound pruning
+    let maxPossible = pts;
+    const rem = Math.min(cands.length, idx + (7 - depth));
+    for (let i = idx; i < rem; i++) maxPossible += cands[i].points;
+    if (maxPossible <= bestPts) return;
+
     const c = cands[idx];
     let clash = false;
     for (const id of c.ids) {
